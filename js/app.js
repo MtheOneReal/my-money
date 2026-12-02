@@ -1,5 +1,5 @@
 import { firebaseConfig } from './config.js';
-import { DEFAULT_CATEGORIES, COLORS, ICONS, catColor, catIcon } from './cats.js';
+import { DEFAULT_CATEGORIES, COLORS, ICONS, BOOKS, bookLabel, catColor, catIcon } from './cats.js';
 import { downloadTemplate, parseFile, exportExpenses } from './io.js';
 import {
   initializeApp, getAuth, onAuthStateChanged, signInWithEmailAndPassword,
@@ -79,6 +79,7 @@ function icon(name, color = 'currentColor', size = 22) {
     history: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
     house: '<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5"/>',
     subs: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/>',
+    business: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     left: '<path d="M15 6l-6 6 6 6"/>',
@@ -137,7 +138,8 @@ const state = {
   hist: { q: '', cat: 'all', book: 'all', y: now.getFullYear(), m: now.getMonth() },
   houseRange: 'all',
   form: null, subForm: null,
-  lastCat: { personal: null, house: null },
+  lastCat: { personal: null, house: null, business: null },
+  bizRange: 'all', projTab: 'house',
   imp: { book: 'house', parsed: null, fileName: '', fallbackCat: null, busy: false, progress: '' },
   catBook: 'personal', newCat: null,
   returnTo: 'home'
@@ -181,10 +183,16 @@ function listen() {
       b.commit().catch((e) => toast('Could not create categories: ' + (e.code || e.message)));
       return;
     }
-    if (!snap.empty && !snap.metadata.fromCache && !snap.docs.some((d) => d.id === 'p-subs') && !addedSubsCat) {
-      addedSubsCat = true;
-      const { id, ...data } = DEFAULT_CATEGORIES.find((c) => c.id === 'p-subs');
-      setDoc(doc(userCol('categories'), id), { ...data, hidden: false }).catch(() => {});
+    if (!snap.empty && !snap.metadata.fromCache && !addedSubsCat) {
+      // Add default categories that came with later updates (Subscriptions, Business)
+      const have = new Set(snap.docs.map((d) => d.id));
+      const missing = DEFAULT_CATEGORIES.filter((c) => !have.has(c.id));
+      if (missing.length) {
+        addedSubsCat = true;
+        const b = writeBatch(db);
+        missing.forEach((c) => { const { id, ...data } = c; b.set(doc(userCol('categories'), id), { ...data, hidden: false }); });
+        b.commit().catch(() => {});
+      }
     }
     state.cats = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     if (!state.cats.length) state.cats = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
@@ -221,18 +229,21 @@ function listen() {
 const catsFor = (book, includeHidden = false) => state.cats.filter((c) => c.book === book && (includeHidden || !c.hidden));
 const cat = (id) => state.catById[id] || { name: 'Other', color: 'gray', icon: 'other' };
 const inMonth = (book, y, m) => state.expenses.filter((e) => e.book === book && sameMonth(e.date, y, m));
-const sum = (list) => list.reduce((s, e) => s + (Number(e.amountUSD) || 0), 0);
+const sum = (list) => list.reduce((s, e) => s + (e.type === 'income' ? 0 : (Number(e.amountUSD) || 0)), 0);
+const received = (list) => list.reduce((s, e) => s + (e.type === 'income' ? (Number(e.amountUSD) || 0) : 0), 0);
+const isIncomeCat = (id) => cat(id).kind === 'income';
 const rate = () => Number(state.settings.rielRate) || 4100;
 const toUSD = (amount, currency) => currency === 'KHR' ? Math.round((Number(amount) / rate()) * 100) / 100 : Number(amount);
 
-const HOUSE_SLICE = { name: 'House', color: 'slate', icon: 'build' };
+const SLICES = { __house: { name: 'House', color: 'slate', icon: 'build' }, __business: { name: 'Business', color: 'fuchsia', icon: 'coins' } };
 function byCategory(list, groupHouse = false) {
   const map = {};
   list.forEach((e) => {
-    const k = groupHouse && e.book === 'house' ? '__house' : e.categoryId;
+    if (e.type === 'income') return;
+    const k = groupHouse && e.book !== 'personal' ? '__' + e.book : e.categoryId;
     map[k] = (map[k] || 0) + (Number(e.amountUSD) || 0);
   });
-  return Object.entries(map).map(([id, v]) => ({ id, v, c: id === '__house' ? HOUSE_SLICE : cat(id) })).sort((a, b) => b.v - a.v);
+  return Object.entries(map).map(([id, v]) => ({ id, v, c: SLICES[id] || cat(id) })).sort((a, b) => b.v - a.v);
 }
 // Everything that left my pocket this month: Personal + House
 const allInMonth = (y, m) => state.expenses.filter((e) => sameMonth(e.date, y, m));
@@ -241,14 +252,15 @@ function saveExpense(f) {
   const amount = Number(f.amount);
   const data = {
     book: f.book, date: Timestamp.fromDate(parseYmd(f.date)), amount, currency: f.currency,
-    rateUsed: rate(), amountUSD: toUSD(amount, f.currency), categoryId: f.categoryId, note: (f.note || '').trim(), updatedAt: serverTimestamp()
+    rateUsed: rate(), amountUSD: toUSD(amount, f.currency), categoryId: f.categoryId, note: (f.note || '').trim(),
+    type: isIncomeCat(f.categoryId) ? 'income' : 'expense', updatedAt: serverTimestamp()
   };
-  state.lastCat[f.book] = f.categoryId;
+  if (!isIncomeCat(f.categoryId)) state.lastCat[f.book] = f.categoryId;
   const p = f.id
     ? updateDoc(doc(userCol('expenses'), f.id), data)
     : addDoc(userCol('expenses'), { ...data, source: 'manual', createdAt: serverTimestamp() });
   p.catch((e) => toast('Not saved: ' + (e.code || e.message)));
-  toast(f.id ? 'Expense updated' : 'Expense saved');
+  toast(f.id ? 'Updated' : isIncomeCat(f.categoryId) ? 'Profit share saved' : 'Expense saved');
 }
 
 function removeExpense(id) {
@@ -265,7 +277,7 @@ function newForm(book = 'personal', id = null) {
     const e = state.expenses.find((x) => x.id === id);
     if (e) return { id, book: e.book, amountStr: e.currency === 'KHR' ? String(Math.round(e.amount)) : Number(e.amount).toFixed(2).replace(/\.00$/, ''), currency: e.currency || 'USD', categoryId: e.categoryId, note: e.note || '', date: ymd(e.date) };
   }
-  const first = state.lastCat[book] || (catsFor(book)[0] || {}).id;
+  const first = state.lastCat[book] || (catsFor(book).find((c) => c.kind !== 'income') || catsFor(book)[0] || {}).id;
   return { id: null, book, amountStr: '', currency: 'USD', categoryId: first, note: '', date: todayYmd() };
 }
 
@@ -425,6 +437,7 @@ function catChip(c) {
   const col = catColor(c.color, isDark());
   return `<span class="chip" style="background:${col.tint};color:${col.fg}"><span class="dot" style="background:${col.fg}"></span>${esc(c.name)}</span>`;
 }
+function amtHTML(e) { return e.type === 'income' ? `<span class="amt-in">+${usd(e.amountUSD)}</span>` : `−${usd(e.amountUSD)}`; }
 function amountSub(e) { return e.currency === 'KHR' ? `paid ${riel(e.amount)}` : ''; }
 
 function monthSwitcher(id) {
@@ -448,11 +461,11 @@ function categoryBreakdown(list, cols = 2, groupHouse = false) {
 
 function expenseRow(e) {
   const c = cat(e.categoryId);
-  const sub = [e.book === 'house' ? 'House' : '', e.note ? esc(c.name) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
+  const sub = [e.book !== 'personal' ? bookLabel(e.book) : '', e.note ? esc(c.name) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
   return `<button class="exp-row" type="button" data-edit="${e.id}">
     ${catTile(c, 40, 20, 12)}
     <span class="grow"><span class="exp-title">${esc(e.note || c.name)}</span>${sub ? `<span class="exp-sub">${sub}</span>` : ''}</span>
-    <span class="exp-amt">−${usd(e.amountUSD)}</span>
+    <span class="exp-amt">${amtHTML(e)}</span>
   </button>`;
 }
 
@@ -471,18 +484,20 @@ function phoneHome() {
   const list = allInMonth(y, m);
   const total = sum(list);
   const houseT = sum(list.filter((e) => e.book === 'house'));
+  const bizT = sum(list.filter((e) => e.book === 'business'));
+  const living = total - bizT;
   const budget = Number(state.settings.monthlyBudget) || 0;
-  const pct = budget ? Math.min(100, total / budget * 100) : 0;
-  const left = budget - total;
+  const pct = budget ? Math.min(100, living / budget * 100) : 0;
+  const left = budget - living;
   const recent = state.expenses.slice(0, 3);
   return `
     ${monthSwitcher('home')}
     <div class="card">
       <div class="label">Spent this month</div>
       <div class="amount-line"><div class="big-amount">${usd(total)}</div><div class="muted">≈ ${riel(total * rate())}</div></div>
-      ${houseT ? `<div class="muted">Personal ${usd(total - houseT)} · House ${usd(houseT)}</div>` : ''}
+      ${houseT || bizT ? `<div class="muted">Personal ${usd(total - houseT - bizT)}${houseT ? ` · House ${usd(houseT)}` : ''}${bizT ? ` · Business ${usd(bizT)}` : ''}</div>` : ''}
       ${budget ? `<div class="bar"><span style="width:${pct}%"></span></div>
-      <div class="row muted"><span>${Math.round(total / budget * 100)}% of ${usd(budget)} budget</span><span style="color:var(--text);font-weight:600">${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}</span></div>` : ''}
+      <div class="row muted"><span>${Math.round(living / budget * 100)}% of ${usd(budget)} budget${bizT ? ' (business not counted)' : ''}</span><span style="color:var(--text);font-weight:600">${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}</span></div>` : ''}
       ${nextRenewalLine()}
     </div>
     <div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true)}</div>
@@ -495,12 +510,11 @@ function phoneHome() {
 function deskQuickAdd() {
   const f = state.quick || (state.quick = { book: 'personal', currency: 'USD', categoryId: null, date: todayYmd() });
   const cats = catsFor(f.book);
-  if (!cats.some((c) => c.id === f.categoryId)) f.categoryId = state.lastCat[f.book] || (cats[0] || {}).id;
+  if (!cats.some((c) => c.id === f.categoryId)) f.categoryId = state.lastCat[f.book] || (cats.find((c) => c.kind !== 'income') || cats[0] || {}).id;
   return `<form class="card quick" id="quickForm" novalidate>
     <div class="row"><div class="card-title">Quick add</div>
       <div class="seg small" role="group" aria-label="Book">
-        <button type="button" data-qbook="personal" aria-pressed="${f.book === 'personal'}">Personal</button>
-        <button type="button" data-qbook="house" aria-pressed="${f.book === 'house'}">House</button>
+        ${BOOKS.map(([v, l]) => `<button type="button" data-qbook="${v}" aria-pressed="${f.book === v}">${l}</button>`).join('')}
       </div></div>
     <div class="q-row">
       <label class="q-grow"><span class="sr">Amount</span><input id="qAmt" class="input big" inputmode="decimal" placeholder="${f.currency === 'KHR' ? '0 ៛' : '$ 0.00'}" autocomplete="off"></label>
@@ -535,13 +549,13 @@ function deskTable(list, withDate, withActions) {
   const head = `<tr>${withDate ? '<th>Date</th>' : ''}<th>Note</th><th>Category</th>${withActions ? '<th>Book</th>' : ''}<th class="r">Amount</th>${withActions ? '<th></th>' : ''}</tr>`;
   const row = (e) => {
     const c = cat(e.categoryId);
-    const sub = [!withActions && e.book === 'house' ? 'House' : '', amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
+    const sub = [!withActions && e.book !== 'personal' ? bookLabel(e.book) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
     return `<tr class="click" data-edit="${e.id}">
       ${withDate ? `<td class="muted">${shortDay(e.date)}</td>` : ''}
       <td class="strong">${esc(e.note || c.name)}${sub ? `<div class="exp-sub">${sub}</div>` : ''}</td>
       <td>${catChip(c)}</td>
-      ${withActions ? `<td class="muted">${e.book === 'house' ? 'House' : 'Personal'}</td>` : ''}
-      <td class="r strong">−${usd(e.amountUSD)}</td>
+      ${withActions ? `<td class="muted">${bookLabel(e.book)}</td>` : ''}
+      <td class="r strong">${amtHTML(e)}</td>
       ${withActions ? `<td class="r actions"><button type="button" class="mini" data-edit="${e.id}" aria-label="Edit">${icon('edit', 'currentColor', 15)}</button><button type="button" class="mini danger" data-del="${e.id}" aria-label="Delete">${icon('trash', 'currentColor', 15)}</button></td>` : ''}
     </tr>`;
   };
@@ -558,21 +572,24 @@ function deskHome() {
   const { y, m } = state.month;
   const list = allInMonth(y, m);
   const total = sum(list);
+  const biz = list.filter((e) => e.book === 'business');
+  const living = total - sum(biz);
   const budget = Number(state.settings.monthlyBudget) || 0;
-  const left = budget - total;
+  const left = budget - living;
   const house = inMonth('house', y, m);
   const houseAll = state.expenses.filter((e) => e.book === 'house');
   const recent = state.expenses.slice(0, 8);
   const subsM = activeSubs().reduce((s, x) => s + subMonthlyUSD(x), 0);
   const nextSub = activeSubs()[0];
   return `
-    <div class="desk-head">${monthSwitcher('home')}<div class="muted">Personal + House · USD · ${Number(rate()).toLocaleString('en-US')} ៛ = $1</div></div>
+    <div class="desk-head">${monthSwitcher('home')}<div class="muted">All books · USD · ${Number(rate()).toLocaleString('en-US')} ៛ = $1</div></div>
     <div class="stats">
       <div class="card stat"><div class="label">Spent this month</div><div class="stat-num">${usd(total)}</div>
-        ${budget ? `<div class="bar"><span style="width:${Math.min(100, total / budget * 100)}%"></span></div><div class="muted">${Math.round(total / budget * 100)}% of ${usd(budget)} budget · ${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}</div>` : ''}</div>
+        ${budget ? `<div class="bar"><span style="width:${Math.min(100, living / budget * 100)}%"></span></div><div class="muted">${Math.round(living / budget * 100)}% of ${usd(budget)} budget · ${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}${sum(biz) ? ' · business not counted' : ''}</div>` : ''}</div>
       <div class="card stat"><div class="label">In riel</div><div class="stat-num">${riel(total * rate())}</div><div class="muted">${plural(list.length, 'expense', 'expenses')} this month</div></div>
       <a class="card stat link-card" href="#subs"><div class="label">Subscriptions</div><div class="stat-num">${usd(subsM)}<span class="per"> /month</span></div><div class="muted">${nextSub ? `${esc(nextSub.name)} renews ${inDays(daysUntil(nextSub.next))}` : 'None added yet'}</div></a>
       <a class="card stat link-card" href="#house"><div class="label">House this month · included</div><div class="stat-num">${usd(sum(house))}</div><div class="muted">All time ${usd(sum(houseAll))}</div></a>
+      <a class="card stat link-card" href="#business"><div class="label">Business this month · included</div><div class="stat-num">${usd(sum(biz))}</div><div class="muted">Got back ${usd(received(biz))} this month</div></a>
     </div>
     <div class="desk-cols">
       <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
@@ -606,7 +623,7 @@ function historyFilters() {
   const h = state.hist;
   const books = h.book === 'all' ? state.cats : catsFor(h.book, true);
   const catOpts = ['<option value="all">All categories</option>'].concat(books.map((c) =>
-    `<option value="${c.id}" ${h.cat === c.id ? 'selected' : ''}>${esc(c.name)}${h.book === 'all' && c.book === 'house' ? ' (House)' : ''}</option>`)).join('');
+    `<option value="${c.id}" ${h.cat === c.id ? 'selected' : ''}>${esc(c.name)}${h.book === 'all' && c.book !== 'personal' ? ` (${bookLabel(c.book)})` : ''}</option>`)).join('');
   const seen = new Set();
   const months = [];
   const pushM = (y, m) => { const k = y + '-' + m; if (!seen.has(k)) { seen.add(k); months.push([y, m]); } };
@@ -622,6 +639,7 @@ function historyFilters() {
       <select class="select" id="histBook" aria-label="Book">
         <option value="personal" ${h.book === 'personal' ? 'selected' : ''}>Personal</option>
         <option value="house" ${h.book === 'house' ? 'selected' : ''}>House</option>
+        <option value="business" ${h.book === 'business' ? 'selected' : ''}>Business</option>
         <option value="all" ${h.book === 'all' ? 'selected' : ''}>All books</option>
       </select>
       <select class="select" id="histCat" aria-label="Category">${catOpts}</select>
@@ -630,7 +648,8 @@ function historyFilters() {
 function phoneHistoryBody() {
   const list = historyList();
   if (!list.length) return `<div class="card empty">${state.loaded ? 'No expenses match.' : 'Loading…'}</div>`;
-  return `<div class="muted" style="padding:0 4px">${plural(list.length, 'expense', 'expenses')} · <b style="color:var(--text)">${usd(sum(list))}</b></div>` +
+  const got = received(list);
+  return `<div class="muted" style="padding:0 4px">${plural(list.length, 'entry', 'entries')} · spent <b style="color:var(--text)">${usd(sum(list))}</b>${got ? ` · received <b class="amt-in">${usd(got)}</b>` : ''}</div>` +
     groupByDay(list).map((g) => `
     <div class="section">
       <div class="day-head"><span>${dayLabel(g.date)}</span><span>${usd(sum(g.items))}</span></div>
@@ -640,10 +659,11 @@ function phoneHistoryBody() {
 function phoneHistory() {
   return `<h1 class="title">History</h1>${historyFilters()}<div id="histBody" class="sections">${phoneHistoryBody()}</div>`;
 }
+function histCount(list) { const got = received(list); return `${plural(list.length, 'entry', 'entries')} · spent <b style="color:var(--text)">${usd(sum(list))}</b>${got ? ` · received <b class="amt-in">${usd(got)}</b>` : ''}`; }
 function deskHistory() {
   const list = historyList();
   return `
-    <div class="desk-head"><h1 class="title" style="margin:0">History</h1><div class="muted" id="histCount">${plural(list.length, 'expense', 'expenses')} · <b style="color:var(--text)">${usd(sum(list))}</b></div></div>
+    <div class="desk-head"><h1 class="title" style="margin:0">History</h1><div class="muted" id="histCount">${histCount(list)}</div></div>
     <div class="desk-filters">${historyFilters()}</div>
     <div class="card table-card" id="histBody">${deskTable(list, false, true)}</div>
     <div class="muted">Click a row to edit it. Hover a row to delete it.</div>`;
@@ -696,6 +716,60 @@ function houseScreen(desk) {
 }
 
 // =====================================================================
+// Business (my own money in the suits business)
+// =====================================================================
+function projSwitch(active) {
+  return `<div class="seg" role="group" aria-label="Project">
+    <a href="#house" class="seg-link" aria-pressed="${active === 'house'}">House</a>
+    <a href="#business" class="seg-link" aria-pressed="${active === 'business'}">Business</a>
+  </div>`;
+}
+function businessScreen(desk) {
+  const all = state.expenses.filter((e) => e.book === 'business');
+  const r = state.bizRange;
+  const y = now.getFullYear();
+  const inRange = all.filter((e) => r === 'all' || (r === 'year' ? e.date.getFullYear() === y : sameMonth(e.date, y, now.getMonth())));
+  const out = sum(inRange), got = received(inRange), net = got - out;
+  const rangeLabel = { all: 'all time', year: 'in ' + y, month: 'this month' }[r];
+  const seg = [['all', 'All time'], ['year', String(y)], ['month', 'This month']].map(([v, l]) =>
+    `<button type="button" data-brange="${v}" aria-pressed="${r === v}">${l}</button>`).join('');
+
+  const verdict = !all.length ? 'Add what you put in and the profit share you get back.'
+    : net >= 0 ? `You've got back <b class="amt-in">${usd(net)}</b> more than you put in, ${rangeLabel}.`
+    : `<b>${usd(-net)}</b> of your money is still in the business, ${rangeLabel}.`;
+  const hero = `<div class="card">
+      <div class="label">My money in the business, ${rangeLabel}</div>
+      <div class="money3">
+        <div><div class="muted">Put in</div><div class="m3">${usd(out)}</div></div>
+        <div><div class="muted">Got back</div><div class="m3 amt-in">${usd(got)}</div></div>
+        <div><div class="muted">Net</div><div class="m3 ${net >= 0 ? 'amt-in' : 'amt-neg'}">${net >= 0 ? '+' : '−'}${usd(Math.abs(net))}</div></div>
+      </div>
+      <div class="muted" style="font-size:14px;line-height:1.45">${verdict}</div>
+    </div>`;
+
+  const ym = {};
+  all.forEach((e) => { const k = e.date.getFullYear(); ym[k] = ym[k] || { out: 0, got: 0 }; if (e.type === 'income') ym[k].got += Number(e.amountUSD) || 0; else ym[k].out += Number(e.amountUSD) || 0; });
+  const years = Object.keys(ym).map(Number).sort((a, b) => b - a);
+  const yearsCard = `<div class="card"><div class="card-title">By year</div>
+    ${years.length ? `<div class="ytable"><div class="yt-row yt-head"><span>Year</span><span>Put in</span><span>Got back</span><span>Net</span></div>
+      ${years.map((k) => { const n = ym[k].got - ym[k].out; return `<div class="yt-row"><span>${k}</span><span>${usd(ym[k].out)}</span><span class="amt-in">${usd(ym[k].got)}</span><span class="${n >= 0 ? 'amt-in' : 'amt-neg'}">${n >= 0 ? '+' : '−'}${usd(Math.abs(n))}</span></div>`; }).join('')}</div>`
+      : '<div class="muted">Nothing yet.</div>'}</div>`;
+  const catCard = `<div class="card"><div class="card-title">What I put in · ${rangeLabel}</div>${categoryBreakdown(inRange, 1)}</div>`;
+  const actions = `<div class="house-actions">
+      <button class="btn small-btn tall" type="button" id="addBizIn">${icon('plus', '#0A0A0A', 18)}Record profit share</button>
+      <button class="btn btn-plain" type="button" id="addBizOut">Add money I put in</button>
+      <a class="btn btn-plain" href="#history" id="seeBiz">See all business entries</a>
+    </div>`;
+  const head = `<div class="${desk ? 'desk-head' : 'row'}" style="align-items:flex-start">
+      <div><h1 class="title" style="margin:0">Business</h1><p class="muted" style="margin:4px 0 0">My own money in the suits business</p></div>
+      <button class="round-btn green" type="button" id="addBizTop" aria-label="Add business entry">${icon('plus', '#0A0A0A', 20)}</button>
+    </div>`;
+  if (!desk) return `${head}<div class="seg" role="group" aria-label="Period">${seg}</div>${hero}${actions}${yearsCard}${catCard}`;
+  return `${head}<div class="seg" role="group" aria-label="Period" style="max-width:420px">${seg}</div>
+    <div class="desk-cols"><div class="col-main">${hero}${yearsCard}</div><div class="side-col">${actions}${catCard}</div></div>`;
+}
+
+// =====================================================================
 // Import
 // =====================================================================
 function importScreen() {
@@ -730,8 +804,7 @@ function importScreen() {
     </div>
     <div class="section"><div class="section-title">Import into</div>
       <div class="seg" role="group" aria-label="Book">
-        <button type="button" data-ibook="personal" aria-pressed="${im.book === 'personal'}">Personal</button>
-        <button type="button" data-ibook="house" aria-pressed="${im.book === 'house'}">House</button>
+        ${BOOKS.map(([v, l]) => `<button type="button" data-ibook="${v}" aria-pressed="${im.book === v}">${l}</button>`).join('')}
       </div></div>
     <div class="card step"><span class="step-n">1</span><div class="grow"><div class="card-title">Fill in the template</div><div class="muted">Date · Amount · Currency · Category · Note</div></div>
       <button class="btn btn-plain mini-btn" type="button" id="tplX">Excel</button><button class="btn btn-plain mini-btn" type="button" id="tplC">CSV</button></div>
@@ -773,7 +846,7 @@ async function runImport() {
         b.set(doc(userCol('expenses')), {
           book: im.book, date: Timestamp.fromDate(r.date), amount: Number(r.amount), currency: r.currency,
           rateUsed: rate(), amountUSD: toUSD(r.amount, r.currency), categoryId: r.categoryId || im.fallbackCat,
-          note: r.note, source: 'import', createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+          note: r.note, type: isIncomeCat(r.categoryId || im.fallbackCat) ? 'income' : 'expense', source: 'import', createdAt: serverTimestamp(), updatedAt: serverTimestamp()
         });
       });
       im.progress = `Importing ${Math.min(i + 400, ok.length)} of ${ok.length}…`; render();
@@ -783,7 +856,7 @@ async function runImport() {
     const book = im.book;
     state.imp = { book, parsed: null, fileName: '', fallbackCat: null, busy: false, progress: '' };
     if (book === 'personal') state.hist = { ...state.hist, book: 'personal', y: 'all', cat: 'all', q: '' };
-    location.hash = book === 'house' ? 'house' : 'history';
+    location.hash = book === 'personal' ? 'history' : book;
   } catch (e) {
     im.busy = false; im.progress = '!Import stopped: ' + (e.code || e.message) + '. Check the internet connection and try again.';
     render();
@@ -906,7 +979,7 @@ function addScreen() {
   const f = state.form;
   const cats = catsFor(f.book);
   const hiddenCurrent = f.id && state.catById[f.categoryId] && !cats.some((c) => c.id === f.categoryId);
-  if (!cats.some((c) => c.id === f.categoryId) && !hiddenCurrent) f.categoryId = state.lastCat[f.book] || (cats[0] || {}).id;
+  if (!cats.some((c) => c.id === f.categoryId) && !hiddenCurrent) f.categoryId = state.lastCat[f.book] || (cats.find((c) => c.kind !== 'income') || cats[0] || {}).id;
   const shown = hiddenCurrent ? cats.concat([state.catById[f.categoryId]]) : cats;
   const dark = isDark();
   const catBtns = shown.map((c) => {
@@ -922,13 +995,13 @@ function addScreen() {
     <div class="add-head">
       <a href="#${state.returnTo || 'home'}" class="round-btn" aria-label="Close">${icon('close', 'currentColor', 18)}</a>
       <div class="seg small" role="group" aria-label="Book">
-        <button type="button" data-book="personal" aria-pressed="${f.book === 'personal'}">Personal</button>
-        <button type="button" data-book="house" aria-pressed="${f.book === 'house'}">House</button>
+        ${BOOKS.map(([v, l]) => `<button type="button" data-book="${v}" aria-pressed="${f.book === v}">${l}</button>`).join('')}
       </div>
       ${f.id ? `<button type="button" class="round-btn danger" id="delBtn" aria-label="Delete expense">${icon('trash', 'currentColor', 18)}</button>` : '<span style="width:44px"></span>'}
     </div>
     <div class="amount-box">
-      <div class="add-amount" id="amt">${fmtAmountStr(f.amountStr, f.currency)}</div>
+      ${isIncomeCat(f.categoryId) ? '<div class="in-label">Money in · profit share</div>' : ''}
+      <div class="add-amount ${isIncomeCat(f.categoryId) ? 'amt-in' : ''}" id="amt">${fmtAmountStr(f.amountStr, f.currency)}</div>
       <div class="seg small" role="group" aria-label="Currency">
         <button type="button" data-cur="USD" aria-pressed="${f.currency === 'USD'}">USD $</button>
         <button type="button" data-cur="KHR" aria-pressed="${f.currency === 'KHR'}">Riel ៛</button>
@@ -941,7 +1014,7 @@ function addScreen() {
     </div>
     <div class="keypad">${keys}</div>
     <div class="error" id="addErr" role="alert"></div>
-    <button class="btn" type="button" id="saveBtn">${f.id ? 'Save changes' : 'Save expense'}</button>
+    <button class="btn" type="button" id="saveBtn">${f.id ? 'Save changes' : isIncomeCat(f.categoryId) ? 'Save profit share' : 'Save expense'}</button>
   </div>`;
 }
 function bindAdd() {
@@ -960,7 +1033,7 @@ function bindAdd() {
   };
   $$('[data-key]').forEach((b) => { b.onclick = () => press(b.dataset.key); });
   $$('[data-cur]').forEach((b) => { b.onclick = () => { f.currency = b.dataset.cur; if (f.currency === 'KHR') f.amountStr = f.amountStr.split('.')[0]; render(); }; });
-  $$('[data-book]').forEach((b) => { b.onclick = () => { if (f.book === b.dataset.book) return; f.book = b.dataset.book; f.categoryId = state.lastCat[f.book] || (catsFor(f.book)[0] || {}).id; render(); }; });
+  $$('[data-book]').forEach((b) => { b.onclick = () => { if (f.book === b.dataset.book) return; f.book = b.dataset.book; f.categoryId = state.lastCat[f.book] || (catsFor(f.book).find((c) => c.kind !== 'income') || catsFor(f.book)[0] || {}).id; render(); }; });
   $$('[data-cat]').forEach((b) => { b.onclick = () => { f.categoryId = b.dataset.cat; render(); }; });
   $('#note').oninput = (e) => { f.note = e.target.value; };
   $('#date').onchange = (e) => { if (e.target.value) { f.date = e.target.value; $('#dateLbl').textContent = shortDay(parseYmd(f.date)); } };
@@ -982,7 +1055,7 @@ document.addEventListener('keydown', (ev) => {
   const rn = currentRoute().name;
   if (rn === 'add' || rn === 'edit') { if (addKeyHandler) addKeyHandler(ev); return; }
   if (state.user && (ev.key === 'n' || ev.key === 'N') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
-    ev.preventDefault(); openAdd(rn === 'house' ? 'house' : 'personal');
+    ev.preventDefault(); openAdd(rn === 'house' || rn === 'business' ? rn : 'personal');
   }
 });
 function submitAdd() {
@@ -994,11 +1067,12 @@ function submitAdd() {
   state.form = null;
   location.hash = state.returnTo || 'home';
 }
-function openAdd(book = 'personal') {
+function openAdd(book = 'personal', categoryId = null) {
   const rn = currentRoute().name;
-  const tabs = ['home', 'history', 'house', 'subs', 'settings'];
+  const tabs = ['home', 'history', 'house', 'business', 'subs', 'settings'];
   state.returnTo = tabs.includes(rn) ? rn : (PARENT[rn] || 'home');
   state.form = newForm(book);
+  if (categoryId) state.form.categoryId = categoryId;
   location.hash = 'add';
 }
 
@@ -1030,12 +1104,13 @@ function settingsScreen() {
       <div class="list">
         <a class="list-row" href="#categories" data-catbook="personal"><span class="grow">Personal categories</span><span class="val">${catsFor('personal').length}</span>${icon('right', 'currentColor', 16)}</a>
         <a class="list-row" href="#categories" data-catbook="house"><span class="grow">House categories</span><span class="val">${catsFor('house').length}</span>${icon('right', 'currentColor', 16)}</a>
+        <a class="list-row" href="#categories" data-catbook="business"><span class="grow">Business categories</span><span class="val">${catsFor('business').length}</span>${icon('right', 'currentColor', 16)}</a>
       </div></div>
     <div class="section"><div class="section-title">Data</div>
       <div class="list">
         <a class="list-row" href="#import" id="setImport"><span class="grow">Import past expenses</span><span class="val">Excel, CSV</span>${icon('right', 'currentColor', 16)}</a>
         <div class="list-row wrap"><span class="grow">Export to Excel</span>
-          <select class="select" id="expBook" aria-label="Which book"><option value="all">All books</option><option value="personal">Personal</option><option value="house">House</option></select>
+          <select class="select" id="expBook" aria-label="Which book"><option value="all">All books</option><option value="personal">Personal</option><option value="house">House</option><option value="business">Business</option></select>
           <button class="btn small-btn inline" type="button" id="expBtn">${icon('download', '#0A0A0A', 16)}Export</button></div>
       </div>
       <div class="muted" style="padding:0 4px">Export now and then to keep your own backup.</div></div>
@@ -1085,7 +1160,7 @@ function categoriesScreen() {
   }).join('');
   const n = state.newCat;
   const addForm = n ? `<div class="card">
-      <div class="card-title">New ${book === 'house' ? 'House' : 'Personal'} category</div>
+      <div class="card-title">New ${bookLabel(book)} category</div>
       <label class="field"><span>Name</span><input id="ncName" value="${esc(n.name)}" maxlength="30" placeholder="e.g. Gym"></label>
       <div class="field"><span>Colour</span><div class="swatches">${Object.keys(COLORS).map((k) => `<button type="button" class="swatch ${n.color === k ? 'sel' : ''}" data-ncolor="${k}" style="background:${catColor(k, dark).fg}" aria-label="${k}" aria-pressed="${n.color === k}"></button>`).join('')}</div></div>
       <div class="field"><span>Icon</span><div class="icon-pick">${Object.keys(ICONS).map((k) => `<button type="button" class="icon-btn ${n.icon === k ? 'sel' : ''}" data-nicon="${k}" aria-label="${k}" aria-pressed="${n.icon === k}">${catIcon(k, n.icon === k ? 'currentColor' : catColor(n.color, dark).fg, 20)}</button>`).join('')}</div></div>
@@ -1098,8 +1173,7 @@ function categoriesScreen() {
       <h1 class="title" style="margin:0;font-size:22px">Categories</h1>
     </div>
     <div class="seg" role="group" aria-label="Book">
-      <button type="button" data-cbook="personal" aria-pressed="${book === 'personal'}">Personal</button>
-      <button type="button" data-cbook="house" aria-pressed="${book === 'house'}">House</button>
+      ${BOOKS.map(([v, l]) => `<button type="button" data-cbook="${v}" aria-pressed="${book === v}">${l}</button>`).join('')}
     </div>
     <div class="list">${rows}</div>
     <div class="muted" style="padding:0 4px">Tap a name to rename it. Hidden categories disappear from the Add screen but keep their past expenses.</div>
@@ -1147,6 +1221,7 @@ const TABS = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'history', label: 'History', icon: 'history' },
   { id: 'house', label: 'House', icon: 'house' },
+  { id: 'business', label: 'Business', icon: 'business' },
   { id: 'subs', label: 'Subscriptions', icon: 'subs' },
   { id: 'settings', label: 'Settings', icon: 'settings' }
 ];
@@ -1190,11 +1265,14 @@ function render() {
   else if (r.name === 'categories') content = categoriesScreen();
   else if (tab === 'home') content = desk ? deskHome() : phoneHome();
   else if (tab === 'history') content = desk ? deskHistory() : phoneHistory();
-  else if (tab === 'house') content = houseScreen(desk);
+  else if (tab === 'house') content = (desk ? '' : projSwitch('house')) + houseScreen(desk);
+  else if (tab === 'business') content = (desk ? '' : projSwitch('business')) + businessScreen(desk);
   else if (tab === 'subs') content = subsScreen(desk);
   else content = settingsScreen();
 
-  const nav = TABS.map((t) => `<a href="#${t.id}" ${t.id === tab ? 'aria-current="page"' : ''}>${icon(t.icon)}<span>${t.label}</span></a>`).join('');
+  if (tab === 'house' || tab === 'business') state.projTab = tab;
+  const navTabs = desk ? TABS : TABS.filter((t) => t.id !== 'business').map((t) => t.id === 'house' ? { id: state.projTab, label: 'Projects', icon: 'house', group: ['house', 'business'] } : t);
+  const nav = navTabs.map((t) => `<a href="#${t.id}" ${(t.group ? t.group.includes(tab) : t.id === tab) ? 'aria-current="page"' : ''}>${icon(t.icon)}<span>${t.label}</span></a>`).join('');
   const keepScroll = render._last === location.hash ? window.scrollY : 0;
   render._last = location.hash;
   const narrow = ['import', 'categories', 'settings'].includes(r.name);
@@ -1228,7 +1306,7 @@ function bindEditLinks(tab) {
 }
 
 function bind(r, tab, desk) {
-  const sa = $('#sideAdd'); if (sa) sa.onclick = () => openAdd(tab === 'house' ? 'house' : 'personal');
+  const sa = $('#sideAdd'); if (sa) sa.onclick = () => openAdd(tab === 'house' || tab === 'business' ? tab : 'personal');
   if (r.name === 'add' || r.name === 'edit') { bindAdd(); return; }
   if (r.name === 'sub' || r.name === 'subedit') { bindSubForm(); return; }
   if (r.name === 'import') { bindImport(); return; }
@@ -1243,7 +1321,7 @@ function bind(r, tab, desk) {
       h.q = e.target.value;
       const lst = historyList();
       $('#histBody').innerHTML = desk ? deskTable(lst, false, true) : phoneHistoryBody();
-      const c = $('#histCount'); if (c) c.innerHTML = `${plural(lst.length, 'expense', 'expenses')} · <b style="color:var(--text)">${usd(sum(lst))}</b>`;
+      const c = $('#histCount'); if (c) c.innerHTML = histCount(lst);
       bindEditLinks(tab);
     };
     $('#histMonth').onchange = (e) => { if (e.target.value === 'all') { h.y = 'all'; } else { const [y, m] = e.target.value.split('-').map(Number); h.y = y; h.m = m; } render(); };
@@ -1255,6 +1333,13 @@ function bind(r, tab, desk) {
     $$('[data-hrange]').forEach((b) => { b.onclick = () => { state.houseRange = b.dataset.hrange; render(); }; });
     $('#seeHouse').onclick = () => { state.hist = { ...state.hist, book: 'house', cat: 'all', y: 'all', q: '' }; };
     $('#goImport').onclick = () => { state.imp.book = 'house'; state.impBack = 'house'; };
+  }
+  if (tab === 'business') {
+    $$('[data-brange]').forEach((b) => { b.onclick = () => { state.bizRange = b.dataset.brange; render(); }; });
+    $('#addBizOut').onclick = () => openAdd('business');
+    $('#addBizIn').onclick = () => openAdd('business', 'b-profit');
+    $('#addBizTop').onclick = () => openAdd('business');
+    $('#seeBiz').onclick = () => { state.hist = { ...state.hist, book: 'business', cat: 'all', y: 'all', q: '' }; };
   }
   if (tab === 'subs') {
     $('#addSub').onclick = () => { state.subForm = null; location.hash = 'sub'; };

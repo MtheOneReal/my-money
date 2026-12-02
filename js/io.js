@@ -22,7 +22,11 @@ const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 export async function downloadTemplate(book, cats, kind = 'xlsx') {
   const XLSX = await loadXLSX();
   const names = cats.map((c) => c.name);
-  const rows = book === 'house'
+  const rows = book === 'business'
+    ? [['Date', 'Amount', 'Currency', 'Category', 'Note'],
+       ['2026-10-05', 1500, 'USD', 'Capital', 'My share of capital'],
+       ['31/10/2026', 120, 'USD', 'Profit share', 'October profit share']]
+    : book === 'house'
     ? [['Date', 'Amount', 'Currency', 'Category', 'Note'],
        ['2023-03-12', 1850, 'USD', names[0] || 'Build & renovation', 'Foundation and cement'],
        ['15/01/2025', 128000, 'KHR', names[2] || 'Utilities', 'Electricity']]
@@ -41,7 +45,7 @@ export async function downloadTemplate(book, cats, kind = 'xlsx') {
     ['Category: one of the names below. Unknown names can be fixed before importing.'],
     ['Note: optional.'],
     [''],
-    ['Categories for ' + (book === 'house' ? 'House' : 'Personal') + ':'],
+    ['Categories for ' + ({ house: 'House', business: 'Business' }[book] || 'Personal') + ':'],
     ...names.map((n) => [n])
   ]);
   help['!cols'] = [{ wch: 70 }];
@@ -127,11 +131,11 @@ export async function exportExpenses(expenses, catName, bookFilter) {
   const XLSX = await loadXLSX();
   const list = expenses.filter((e) => bookFilter === 'all' || e.book === bookFilter)
     .slice().sort((a, b) => a.date - b.date);
-  const rows = [['Date', 'Book', 'Category', 'Note', 'Amount', 'Currency', 'Amount (USD)', 'Source']];
-  list.forEach((e) => rows.push([ymd(e.date), e.book === 'house' ? 'House' : 'Personal', catName(e.categoryId), e.note || '',
+  const rows = [['Date', 'Book', 'Type', 'Category', 'Note', 'Amount', 'Currency', 'Amount (USD)', 'Source']];
+  list.forEach((e) => rows.push([ymd(e.date), ({ house: 'House', business: 'Business' }[e.book] || 'Personal'), e.type === 'income' ? 'Money in' : 'Money out', catName(e.categoryId), e.note || '',
     Number(e.amount), e.currency || 'USD', Number(e.amountUSD), e.source || 'manual']));
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 24 }, { wch: 30 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 13 }];
+  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 11 }, { wch: 24 }, { wch: 30 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 13 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Expenses');
   const name = bookFilter === 'all' ? 'all' : bookFilter;

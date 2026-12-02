@@ -1,6 +1,6 @@
 # personal-expense-app
 
-My personal expense app: personal spending, my homeland house, and subscriptions.
+My personal expense app: personal spending, my homeland house, my own money in the suits business (put in vs got back), and subscriptions.
 Works on phone and PC. Plain HTML/CSS/JavaScript (no build step), data in Firebase, hosted on GitHub Pages.
 
 - **App:** https://mtheonereal.github.io/personal-expense-app/

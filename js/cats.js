@@ -12,7 +12,8 @@ export const COLORS = {
   gray:   ['#5B6470', '#EEF0F3', '#9AA1AB', '#232528'],
   violet: ['#6D28D9', '#F1ECFB', '#A78BFA', '#261E3A'],
   blue:   ['#1D4ED8', '#E8F1FC', '#60A5FA', '#16243A'],
-  slate:  ['#334155', '#E2E8F0', '#CBD5E1', '#262B33']
+  slate:  ['#334155', '#E2E8F0', '#CBD5E1', '#262B33'],
+  fuchsia: ['#A21CAF', '#FAE8FF', '#E879F9', '#33163A']
 };
 
 export function catColor(key, dark) {
@@ -34,6 +35,9 @@ export const ICONS = {
   utilities: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
   supplies: '<path d="M4 9h16l-2 11H6zM8 9l4-6 4 6"/>',
   subs: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/>',
+  coins: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+  scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.1 8.1L20 20M8.1 15.9L20 4"/>',
+  income: '<path d="M12 19V5M5 12l7-7 7 7"/>',
   caretaker: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'
 };
 
@@ -59,5 +63,12 @@ export const DEFAULT_CATEGORIES = [
   { id: 'h-utilities', book: 'house', name: 'Utilities', color: 'teal', icon: 'utilities', order: 3 },
   { id: 'h-supplies', book: 'house', name: 'Daily supplies', color: 'pink', icon: 'supplies', order: 4 },
   { id: 'h-caretaker', book: 'house', name: 'Caretaker / help', color: 'brown', icon: 'caretaker', order: 5 },
-  { id: 'h-other', book: 'house', name: 'Other', color: 'gray', icon: 'other', order: 6 }
+  { id: 'h-other', book: 'house', name: 'Other', color: 'gray', icon: 'other', order: 6 },
+  { id: 'b-profit', book: 'business', name: 'Profit share', color: 'green', icon: 'income', order: 1, kind: 'income' },
+  { id: 'b-capital', book: 'business', name: 'Capital', color: 'indigo', icon: 'coins', order: 2 },
+  { id: 'b-production', book: 'business', name: 'Production funding', color: 'fuchsia', icon: 'scissors', order: 3 },
+  { id: 'b-other', book: 'business', name: 'Other costs', color: 'gray', icon: 'other', order: 4 }
 ];
+
+export const BOOKS = [['personal', 'Personal'], ['house', 'House'], ['business', 'Business']];
+export const bookLabel = (b) => ({ personal: 'Personal', house: 'House', business: 'Business' }[b] || 'Personal');
