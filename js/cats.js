@@ -11,7 +11,8 @@ export const COLORS = {
   green:  ['#15803D', '#E8F6EC', '#4ADE80', '#15291C'],
   gray:   ['#5B6470', '#EEF0F3', '#9AA1AB', '#232528'],
   violet: ['#6D28D9', '#F1ECFB', '#A78BFA', '#261E3A'],
-  blue:   ['#1D4ED8', '#E8F1FC', '#60A5FA', '#16243A']
+  blue:   ['#1D4ED8', '#E8F1FC', '#60A5FA', '#16243A'],
+  slate:  ['#334155', '#E2E8F0', '#CBD5E1', '#262B33']
 };
 
 export function catColor(key, dark) {

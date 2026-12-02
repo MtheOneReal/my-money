@@ -134,7 +134,7 @@ const state = {
   subs: [], subsLoaded: false,
   sync: { state: 'checking', at: null },
   month: { y: now.getFullYear(), m: now.getMonth() },
-  hist: { q: '', cat: 'all', book: 'personal', y: now.getFullYear(), m: now.getMonth() },
+  hist: { q: '', cat: 'all', book: 'all', y: now.getFullYear(), m: now.getMonth() },
   houseRange: 'all',
   form: null, subForm: null,
   lastCat: { personal: null, house: null },
@@ -225,11 +225,17 @@ const sum = (list) => list.reduce((s, e) => s + (Number(e.amountUSD) || 0), 0);
 const rate = () => Number(state.settings.rielRate) || 4100;
 const toUSD = (amount, currency) => currency === 'KHR' ? Math.round((Number(amount) / rate()) * 100) / 100 : Number(amount);
 
-function byCategory(list) {
+const HOUSE_SLICE = { name: 'House', color: 'slate', icon: 'build' };
+function byCategory(list, groupHouse = false) {
   const map = {};
-  list.forEach((e) => { map[e.categoryId] = (map[e.categoryId] || 0) + (Number(e.amountUSD) || 0); });
-  return Object.entries(map).map(([id, v]) => ({ id, v, c: cat(id) })).sort((a, b) => b.v - a.v);
+  list.forEach((e) => {
+    const k = groupHouse && e.book === 'house' ? '__house' : e.categoryId;
+    map[k] = (map[k] || 0) + (Number(e.amountUSD) || 0);
+  });
+  return Object.entries(map).map(([id, v]) => ({ id, v, c: id === '__house' ? HOUSE_SLICE : cat(id) })).sort((a, b) => b.v - a.v);
 }
+// Everything that left my pocket this month: Personal + House
+const allInMonth = (y, m) => state.expenses.filter((e) => sameMonth(e.date, y, m));
 
 function saveExpense(f) {
   const amount = Number(f.amount);
@@ -430,8 +436,8 @@ function monthSwitcher(id) {
 }
 function shiftMonth(obj, d) { const dt = new Date(obj.y, obj.m + d, 1); obj.y = dt.getFullYear(); obj.m = dt.getMonth(); }
 
-function categoryBreakdown(list, cols = 2) {
-  const rows = byCategory(list);
+function categoryBreakdown(list, cols = 2, groupHouse = false) {
+  const rows = byCategory(list, groupHouse);
   if (!rows.length) return '<div class="muted">No spending here yet.</div>';
   const total = sum(list) || 1;
   const dark = isDark();
@@ -442,7 +448,7 @@ function categoryBreakdown(list, cols = 2) {
 
 function expenseRow(e) {
   const c = cat(e.categoryId);
-  const sub = [e.note ? esc(c.name) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
+  const sub = [e.book === 'house' ? 'House' : '', e.note ? esc(c.name) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
   return `<button class="exp-row" type="button" data-edit="${e.id}">
     ${catTile(c, 40, 20, 12)}
     <span class="grow"><span class="exp-title">${esc(e.note || c.name)}</span>${sub ? `<span class="exp-sub">${sub}</span>` : ''}</span>
@@ -462,22 +468,24 @@ function nextRenewalLine() {
 // =====================================================================
 function phoneHome() {
   const { y, m } = state.month;
-  const list = inMonth('personal', y, m);
+  const list = allInMonth(y, m);
   const total = sum(list);
+  const houseT = sum(list.filter((e) => e.book === 'house'));
   const budget = Number(state.settings.monthlyBudget) || 0;
   const pct = budget ? Math.min(100, total / budget * 100) : 0;
   const left = budget - total;
-  const recent = state.expenses.filter((e) => e.book === 'personal').slice(0, 3);
+  const recent = state.expenses.slice(0, 3);
   return `
     ${monthSwitcher('home')}
     <div class="card">
       <div class="label">Spent this month</div>
       <div class="amount-line"><div class="big-amount">${usd(total)}</div><div class="muted">≈ ${riel(total * rate())}</div></div>
+      ${houseT ? `<div class="muted">Personal ${usd(total - houseT)} · House ${usd(houseT)}</div>` : ''}
       ${budget ? `<div class="bar"><span style="width:${pct}%"></span></div>
       <div class="row muted"><span>${Math.round(total / budget * 100)}% of ${usd(budget)} budget</span><span style="color:var(--text);font-weight:600">${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}</span></div>` : ''}
       ${nextRenewalLine()}
     </div>
-    <div class="card"><div class="card-title">By category</div>${categoryBreakdown(list)}</div>
+    <div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true)}</div>
     <div class="section">
       <div class="section-head"><span class="card-title">Recent</span><a href="#history">See all</a></div>
       ${recent.length ? `<div class="list">${recent.map(expenseRow).join('')}</div>` : `<div class="card empty">${state.loaded ? 'No expenses yet. Tap <b>+</b> to add your first one.' : 'Loading…'}</div>`}
@@ -527,7 +535,7 @@ function deskTable(list, withDate, withActions) {
   const head = `<tr>${withDate ? '<th>Date</th>' : ''}<th>Note</th><th>Category</th>${withActions ? '<th>Book</th>' : ''}<th class="r">Amount</th>${withActions ? '<th></th>' : ''}</tr>`;
   const row = (e) => {
     const c = cat(e.categoryId);
-    const sub = [amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
+    const sub = [!withActions && e.book === 'house' ? 'House' : '', amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
     return `<tr class="click" data-edit="${e.id}">
       ${withDate ? `<td class="muted">${shortDay(e.date)}</td>` : ''}
       <td class="strong">${esc(e.note || c.name)}${sub ? `<div class="exp-sub">${sub}</div>` : ''}</td>
@@ -548,27 +556,27 @@ function deskTable(list, withDate, withActions) {
 }
 function deskHome() {
   const { y, m } = state.month;
-  const list = inMonth('personal', y, m);
+  const list = allInMonth(y, m);
   const total = sum(list);
   const budget = Number(state.settings.monthlyBudget) || 0;
   const left = budget - total;
   const house = inMonth('house', y, m);
   const houseAll = state.expenses.filter((e) => e.book === 'house');
-  const recent = state.expenses.filter((e) => e.book === 'personal').slice(0, 8);
+  const recent = state.expenses.slice(0, 8);
   const subsM = activeSubs().reduce((s, x) => s + subMonthlyUSD(x), 0);
   const nextSub = activeSubs()[0];
   return `
-    <div class="desk-head">${monthSwitcher('home')}<div class="muted">Personal · USD · ${Number(rate()).toLocaleString('en-US')} ៛ = $1</div></div>
+    <div class="desk-head">${monthSwitcher('home')}<div class="muted">Personal + House · USD · ${Number(rate()).toLocaleString('en-US')} ៛ = $1</div></div>
     <div class="stats">
       <div class="card stat"><div class="label">Spent this month</div><div class="stat-num">${usd(total)}</div>
         ${budget ? `<div class="bar"><span style="width:${Math.min(100, total / budget * 100)}%"></span></div><div class="muted">${Math.round(total / budget * 100)}% of ${usd(budget)} budget · ${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}</div>` : ''}</div>
       <div class="card stat"><div class="label">In riel</div><div class="stat-num">${riel(total * rate())}</div><div class="muted">${plural(list.length, 'expense', 'expenses')} this month</div></div>
       <a class="card stat link-card" href="#subs"><div class="label">Subscriptions</div><div class="stat-num">${usd(subsM)}<span class="per"> /month</span></div><div class="muted">${nextSub ? `${esc(nextSub.name)} renews ${inDays(daysUntil(nextSub.next))}` : 'None added yet'}</div></a>
-      <a class="card stat link-card" href="#house"><div class="label">House this month</div><div class="stat-num">${usd(sum(house))}</div><div class="muted">All time ${usd(sum(houseAll))}</div></a>
+      <a class="card stat link-card" href="#house"><div class="label">House this month · included</div><div class="stat-num">${usd(sum(house))}</div><div class="muted">All time ${usd(sum(houseAll))}</div></a>
     </div>
     <div class="desk-cols">
       <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
-      <div class="side-col">${deskQuickAdd()}<div class="card"><div class="card-title">By category</div>${categoryBreakdown(list)}</div></div>
+      <div class="side-col">${deskQuickAdd()}<div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true)}</div></div>
     </div>`;
 }
 
@@ -1015,7 +1023,7 @@ function settingsScreen() {
       <div class="list">
         <div class="list-row"><span class="grow">Main currency</span><span class="val">USD $</span></div>
         <label class="list-row"><span class="grow">Riel rate <span class="muted">(៛ for $1)</span></span><input class="inline-input" id="setRate" inputmode="numeric" value="${Number(s.rielRate)}"></label>
-        <label class="list-row"><span class="grow">Monthly budget <span class="muted">($, Personal)</span></span><input class="inline-input" id="setBudget" inputmode="decimal" value="${Number(s.monthlyBudget)}"></label>
+        <label class="list-row"><span class="grow">Monthly budget <span class="muted">($, Personal + House)</span></span><input class="inline-input" id="setBudget" inputmode="decimal" value="${Number(s.monthlyBudget)}"></label>
       </div>
       <div class="muted" style="padding:0 4px">Changing the rate only affects new expenses. Old ones keep the rate they were saved with.</div></div>
     <div class="section"><div class="section-title">Categories</div>
