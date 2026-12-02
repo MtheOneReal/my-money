@@ -1,11 +1,12 @@
 import { firebaseConfig } from './config.js';
-import { DEFAULT_CATEGORIES, catColor, catIcon } from './cats.js';
+import { DEFAULT_CATEGORIES, COLORS, ICONS, catColor, catIcon } from './cats.js';
+import { downloadTemplate, parseFile, exportExpenses } from './io.js';
 import {
   initializeApp, getAuth, onAuthStateChanged, signInWithEmailAndPassword,
   createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, setDoc, serverTimestamp, collection, addDoc, updateDoc, deleteDoc,
-  query, orderBy, onSnapshot, writeBatch, Timestamp
+  query, orderBy, onSnapshot, writeBatch, runTransaction, Timestamp
 } from '../vendor/firebase-13.4.0.js';
 
 const app = document.getElementById('app');
@@ -17,37 +18,43 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const $ = (sel) => app.querySelector(sel);
 const $$ = (sel) => Array.from(app.querySelectorAll(sel));
 const usd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const usd0 = (n) => '$' + Math.round(Number(n || 0)).toLocaleString('en-US');
 const riel = (n) => Math.round(Number(n || 0)).toLocaleString('en-US') + ' ៛';
+const rielShort = (n) => { n = Number(n || 0); return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M ៛' : riel(n); };
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const todayYmd = () => ymd(new Date());
 const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12, 0, 0); };
+const noon = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
+const daysUntil = (d) => Math.round((noon(d) - noon(new Date())) / 86400000);
 const monthLabel = (y, m) => new Date(y, m, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 const sameMonth = (d, y, m) => d.getFullYear() === y && d.getMonth() === m;
 const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
 const deskMQ = window.matchMedia('(min-width: 1024px)');
 const isDesk = () => deskMQ.matches;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function dayLabel(d) {
-  const t = new Date(); t.setHours(12, 0, 0, 0);
-  const diff = Math.round((t - new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12)) / 86400000);
+  const diff = -daysUntil(d);
   const base = d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
   if (diff === 0) return 'Today · ' + base;
   if (diff === 1) return 'Yesterday · ' + base;
   return base;
 }
 function shortDay(d) {
-  const diff = Math.round((new Date().setHours(12, 0, 0, 0) - new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12)) / 86400000);
+  const diff = -daysUntil(d);
   if (diff === 0) return 'Today';
   if (diff === 1) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+  if (diff === -1) return 'Tomorrow';
+  return d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined }).replace(',', '');
 }
+function inDays(n) { return n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`; }
 
 function toast(msg) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
   t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2400);
 }
 
 // =====================================================================
@@ -64,7 +71,7 @@ function setTheme(t) { try { localStorage.setItem('theme', t); } catch (e) {} ap
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); if (state.user) render(); });
 
 // =====================================================================
-// Icons for the app chrome
+// App icons
 // =====================================================================
 function icon(name, color = 'currentColor', size = 22) {
   const p = {
@@ -82,7 +89,9 @@ function icon(name, color = 'currentColor', size = 22) {
     cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
     trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
-    down: '<path d="M6 9l6 6 6-6"/>'
+    download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeoff: '<path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3 3.6M6.5 6.6C3.7 8.4 2 12 2 12s4 7 10 7a9.6 9.6 0 0 0 5-1.4"/>'
   }[name];
   const sw = name === 'plus' ? 2.4 : 2;
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
@@ -99,6 +108,16 @@ if (!configured) {
 }
 
 // =====================================================================
+// PWA: service worker + install prompt
+// =====================================================================
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; if (state.user && currentRoute().name === 'settings') render(); });
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+// =====================================================================
 // Firebase + state
 // =====================================================================
 const fb = initializeApp(firebaseConfig);
@@ -110,19 +129,22 @@ const now = new Date();
 const state = {
   user: null,
   settings: { ...DEFAULT_SETTINGS },
-  cats: [],
-  catById: {},
-  expenses: [],
-  loaded: false,
+  cats: [], catById: {},
+  expenses: [], loaded: false,
+  subs: [], subsLoaded: false,
   sync: { state: 'checking', at: null },
   month: { y: now.getFullYear(), m: now.getMonth() },
   hist: { q: '', cat: 'all', book: 'personal', y: now.getFullYear(), m: now.getMonth() },
-  form: null,
-  lastCat: { personal: null, house: null }
+  houseRange: 'all',
+  form: null, subForm: null,
+  lastCat: { personal: null, house: null },
+  imp: { book: 'house', parsed: null, fileName: '', fallbackCat: null, busy: false, progress: '' },
+  catBook: 'personal', newCat: null,
+  returnTo: 'home'
 };
 let unsubs = [];
 
-function userCol(name) { return collection(db, 'users', state.user.uid, name); }
+const userCol = (name) => collection(db, 'users', state.user.uid, name);
 
 async function loadUser() {
   const ref = doc(db, 'users', state.user.uid);
@@ -130,7 +152,6 @@ async function loadUser() {
     const snap = await getDoc(ref);
     if (snap.exists() && snap.data().settings) state.settings = { ...DEFAULT_SETTINGS, ...snap.data().settings };
   } catch (e) { /* offline: keep defaults */ }
-
   state.sync = { state: 'checking', at: null }; refreshSync();
   const slow = setTimeout(() => { if (state.sync.state === 'checking') { state.sync.state = 'slow'; refreshSync(); } }, 10000);
   try {
@@ -139,6 +160,13 @@ async function loadUser() {
   } catch (e) { state.sync = { state: 'error', at: null, msg: e.code || e.message }; }
   clearTimeout(slow);
   refreshSync();
+}
+
+function saveSettings(patch) {
+  state.settings = { ...state.settings, ...patch };
+  setDoc(doc(db, 'users', state.user.uid), { settings: state.settings }, { merge: true })
+    .catch((e) => toast('Not saved: ' + (e.code || e.message)));
+  toast('Saved');
 }
 
 function listen() {
@@ -153,12 +181,8 @@ function listen() {
       return;
     }
     state.cats = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (!state.cats.length) state.cats = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
     state.catById = Object.fromEntries(state.cats.map((c) => [c.id, c]));
-    if (!state.cats.length) {
-      // Show defaults until Firestore has them (first run, offline).
-      state.cats = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
-      state.catById = Object.fromEntries(state.cats.map((c) => [c.id, c]));
-    }
     render();
   }, (e) => toast('Categories: ' + (e.code || e.message))));
 
@@ -172,15 +196,28 @@ function listen() {
     state.loaded = true;
     render();
   }, (e) => toast('Expenses: ' + (e.code || e.message))));
+
+  unsubs.push(onSnapshot(userCol('subscriptions'), (snap) => {
+    state.subs = snap.docs.map((d) => {
+      const x = d.data();
+      return { id: d.id, ...x, next: x.nextBillingDate && x.nextBillingDate.toDate ? x.nextBillingDate.toDate() : new Date() };
+    }).sort((a, b) => a.next - b.next);
+    state.subsLoaded = true;
+    if (!snap.metadata.fromCache) processRenewals();
+    remindRenewals();
+    render();
+  }, (e) => toast('Subscriptions: ' + (e.code || e.message))));
 }
 
 // =====================================================================
 // Data helpers
 // =====================================================================
-const catsFor = (book) => state.cats.filter((c) => c.book === book && !c.hidden);
+const catsFor = (book, includeHidden = false) => state.cats.filter((c) => c.book === book && (includeHidden || !c.hidden));
 const cat = (id) => state.catById[id] || { name: 'Other', color: 'gray', icon: 'other' };
 const inMonth = (book, y, m) => state.expenses.filter((e) => e.book === book && sameMonth(e.date, y, m));
 const sum = (list) => list.reduce((s, e) => s + (Number(e.amountUSD) || 0), 0);
+const rate = () => Number(state.settings.rielRate) || 4100;
+const toUSD = (amount, currency) => currency === 'KHR' ? Math.round((Number(amount) / rate()) * 100) / 100 : Number(amount);
 
 function byCategory(list) {
   const map = {};
@@ -190,14 +227,11 @@ function byCategory(list) {
 
 function saveExpense(f) {
   const amount = Number(f.amount);
-  const rate = Number(state.settings.rielRate) || 4100;
-  const amountUSD = f.currency === 'KHR' ? Math.round((amount / rate) * 100) / 100 : amount;
   const data = {
     book: f.book, date: Timestamp.fromDate(parseYmd(f.date)), amount, currency: f.currency,
-    rateUsed: rate, amountUSD, categoryId: f.categoryId, note: (f.note || '').trim(), updatedAt: serverTimestamp()
+    rateUsed: rate(), amountUSD: toUSD(amount, f.currency), categoryId: f.categoryId, note: (f.note || '').trim(), updatedAt: serverTimestamp()
   };
   state.lastCat[f.book] = f.categoryId;
-  // Don't await: with the offline cache the write shows instantly and syncs when online.
   const p = f.id
     ? updateDoc(doc(userCol('expenses'), f.id), data)
     : addDoc(userCol('expenses'), { ...data, source: 'manual', createdAt: serverTimestamp() });
@@ -221,6 +255,83 @@ function newForm(book = 'personal', id = null) {
   }
   const first = state.lastCat[book] || (catsFor(book)[0] || {}).id;
   return { id: null, book, amountStr: '', currency: 'USD', categoryId: first, note: '', date: todayYmd() };
+}
+
+// =====================================================================
+// Subscriptions: maths + automatic renewals
+// =====================================================================
+function addCycle(d, cycle, anchorDay) {
+  const y = d.getFullYear() + (cycle === 'yearly' ? 1 : 0);
+  const m = d.getMonth() + (cycle === 'yearly' ? 0 : 1);
+  const last = new Date(y, m + 1, 0).getDate();
+  return new Date(y, m, Math.min(anchorDay || d.getDate(), last), 12);
+}
+const subMonthlyUSD = (s) => toUSD(s.amount, s.currency) / (s.cycle === 'yearly' ? 12 : 1);
+const activeSubs = () => state.subs.filter((s) => (s.status || 'active') === 'active');
+
+let renewing = false;
+async function processRenewals() {
+  if (renewing || !state.user) return;
+  const today = noon(new Date());
+  const due = activeSubs().filter((s) => noon(s.next) <= today);
+  if (!due.length) return;
+  renewing = true;
+  let added = 0;
+  for (const s of due) {
+    try {
+      added += await runTransaction(db, async (tx) => {
+        const sref = doc(userCol('subscriptions'), s.id);
+        const snap = await tx.get(sref);
+        if (!snap.exists()) return 0;
+        const sd = snap.data();
+        if ((sd.status || 'active') !== 'active') return 0;
+        let next = sd.nextBillingDate.toDate();
+        const dates = [];
+        while (noon(next) <= today && dates.length < 36) { dates.push(noon(next)); next = addCycle(next, sd.cycle, sd.anchorDay); }
+        if (!dates.length) return 0;
+        // Fixed ids make each renewal unique, so it can never be added twice.
+        const refs = dates.map((d) => doc(userCol('expenses'), `sub_${s.id}_${ymd(d)}`));
+        const exists = [];
+        for (const r of refs) exists.push((await tx.get(r)).exists());
+        let n = 0;
+        refs.forEach((r, i) => {
+          if (exists[i]) return;
+          n++;
+          tx.set(r, {
+            book: sd.book || 'personal', date: Timestamp.fromDate(dates[i]), amount: Number(sd.amount), currency: sd.currency || 'USD',
+            rateUsed: rate(), amountUSD: toUSD(sd.amount, sd.currency), categoryId: sd.categoryId, note: sd.name,
+            source: 'subscription', subscriptionId: s.id, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+          });
+        });
+        tx.update(sref, { nextBillingDate: Timestamp.fromDate(noon(next)) });
+        return n;
+      });
+    } catch (e) { /* offline or busy: try again next time the app opens */ }
+  }
+  renewing = false;
+  if (added) toast(`${plural(added, 'subscription renewal', 'subscription renewals')} added to expenses`);
+}
+
+function remindRenewals() {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const key = 'reminded-' + todayYmd();
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) {}
+  activeSubs().filter((s) => s.remind !== false && daysUntil(s.next) === 1 && !done[s.id]).forEach((s) => {
+    try { new Notification(`${s.name} renews tomorrow`, { body: `${s.currency === 'KHR' ? riel(s.amount) : usd(s.amount)} · ${s.cycle === 'yearly' ? 'yearly' : 'monthly'}`, icon: 'icons/icon-192.png' }); } catch (e) {}
+    done[s.id] = 1;
+  });
+  try { localStorage.setItem(key, JSON.stringify(done)); } catch (e) {}
+}
+
+function newSubForm(id = null) {
+  if (id) {
+    const s = state.subs.find((x) => x.id === id);
+    if (s) return { id, name: s.name, amountStr: String(s.amount), currency: s.currency || 'USD', cycle: s.cycle || 'monthly', date: ymd(s.next), book: s.book || 'personal', categoryId: s.categoryId, remind: s.remind !== false, status: s.status || 'active' };
+  }
+  const bills = catsFor('personal').find((c) => c.id === 'p-bills') || catsFor('personal')[0] || {};
+  const d = new Date(); d.setMonth(d.getMonth() + 1);
+  return { id: null, name: '', amountStr: '', currency: 'USD', cycle: 'monthly', date: ymd(d), book: 'personal', categoryId: bills.id, remind: true, status: 'active' };
 }
 
 // =====================================================================
@@ -313,19 +424,19 @@ function monthSwitcher(id) {
 }
 function shiftMonth(obj, d) { const dt = new Date(obj.y, obj.m + d, 1); obj.y = dt.getFullYear(); obj.m = dt.getMonth(); }
 
-function categoryBreakdown(list) {
+function categoryBreakdown(list, cols = 2) {
   const rows = byCategory(list);
-  if (!rows.length) return '<div class="muted">No spending this month yet.</div>';
+  if (!rows.length) return '<div class="muted">No spending here yet.</div>';
   const total = sum(list) || 1;
   const dark = isDark();
   const bar = rows.map((r) => `<span style="width:${(r.v / total * 100).toFixed(2)}%;background:${catColor(r.c.color, dark).fg}"></span>`).join('');
   const list2 = rows.map((r) => `<div class="cat-line"><span class="dot" style="background:${catColor(r.c.color, dark).fg}"></span><span class="grow">${esc(r.c.name)}</span><b>${usd(r.v)}</b></div>`).join('');
-  return `<div class="stack-bar">${bar}</div><div class="cat-grid">${list2}</div>`;
+  return `<div class="stack-bar">${bar}</div><div class="cat-grid ${cols === 1 ? 'one' : ''}">${list2}</div>`;
 }
 
 function expenseRow(e) {
   const c = cat(e.categoryId);
-  const sub = [e.note ? esc(c.name) : '', amountSub(e)].filter(Boolean).join(' · ');
+  const sub = [e.note ? esc(c.name) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
   return `<button class="exp-row" type="button" data-edit="${e.id}">
     ${catTile(c, 40, 20, 12)}
     <span class="grow"><span class="exp-title">${esc(e.note || c.name)}</span>${sub ? `<span class="exp-sub">${sub}</span>` : ''}</span>
@@ -333,8 +444,15 @@ function expenseRow(e) {
   </button>`;
 }
 
+function nextRenewalLine() {
+  const s = activeSubs()[0];
+  if (!s) return '';
+  const d = daysUntil(s.next);
+  return `<a href="#subs" class="renew-line">${icon('subs', 'currentColor', 16)}<span class="grow">${esc(s.name)} renews ${inDays(d)}</span><b>${s.currency === 'KHR' ? riel(s.amount) : usd(s.amount)}</b></a>`;
+}
+
 // =====================================================================
-// PHONE: Home
+// Home
 // =====================================================================
 function phoneHome() {
   const { y, m } = state.month;
@@ -348,9 +466,10 @@ function phoneHome() {
     ${monthSwitcher('home')}
     <div class="card">
       <div class="label">Spent this month</div>
-      <div class="amount-line"><div class="big-amount">${usd(total)}</div><div class="muted">≈ ${riel(total * state.settings.rielRate)}</div></div>
+      <div class="amount-line"><div class="big-amount">${usd(total)}</div><div class="muted">≈ ${riel(total * rate())}</div></div>
       ${budget ? `<div class="bar"><span style="width:${pct}%"></span></div>
       <div class="row muted"><span>${Math.round(total / budget * 100)}% of ${usd(budget)} budget</span><span style="color:var(--text);font-weight:600">${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}</span></div>` : ''}
+      ${nextRenewalLine()}
     </div>
     <div class="card"><div class="card-title">By category</div>${categoryBreakdown(list)}</div>
     <div class="section">
@@ -359,15 +478,103 @@ function phoneHome() {
     </div>`;
 }
 
+function deskQuickAdd() {
+  const f = state.quick || (state.quick = { book: 'personal', currency: 'USD', categoryId: null, date: todayYmd() });
+  const cats = catsFor(f.book);
+  if (!cats.some((c) => c.id === f.categoryId)) f.categoryId = state.lastCat[f.book] || (cats[0] || {}).id;
+  return `<form class="card quick" id="quickForm" novalidate>
+    <div class="row"><div class="card-title">Quick add</div>
+      <div class="seg small" role="group" aria-label="Book">
+        <button type="button" data-qbook="personal" aria-pressed="${f.book === 'personal'}">Personal</button>
+        <button type="button" data-qbook="house" aria-pressed="${f.book === 'house'}">House</button>
+      </div></div>
+    <div class="q-row">
+      <label class="q-grow"><span class="sr">Amount</span><input id="qAmt" class="input big" inputmode="decimal" placeholder="${f.currency === 'KHR' ? '0 ៛' : '$ 0.00'}" autocomplete="off"></label>
+      <select class="select" id="qCur" aria-label="Currency"><option value="USD" ${f.currency === 'USD' ? 'selected' : ''}>USD</option><option value="KHR" ${f.currency === 'KHR' ? 'selected' : ''}>Riel</option></select>
+    </div>
+    <div class="q-row">
+      <select class="select q-grow" id="qCat" aria-label="Category">${cats.map((c) => `<option value="${c.id}" ${c.id === f.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <input type="date" class="input" id="qDate" value="${f.date}" max="${todayYmd()}" aria-label="Date">
+    </div>
+    <label><span class="sr">Note</span><input id="qNote" class="input" placeholder="Note (optional)" maxlength="80"></label>
+    <div class="error" id="qErr" role="alert"></div>
+    <button class="btn small-btn" type="submit">Save · Enter ↵</button>
+  </form>`;
+}
+function bindQuick() {
+  const f = state.quick;
+  $$('[data-qbook]').forEach((b) => { b.onclick = () => { f.book = b.dataset.qbook; f.categoryId = null; render(); setTimeout(() => $('#qAmt') && $('#qAmt').focus()); }; });
+  $('#qCur').onchange = (e) => { f.currency = e.target.value; $('#qAmt').placeholder = f.currency === 'KHR' ? '0 ៛' : '$ 0.00'; };
+  $('#qCat').onchange = (e) => { f.categoryId = e.target.value; };
+  $('#qDate').onchange = (e) => { if (e.target.value) f.date = e.target.value; };
+  $('#quickForm').onsubmit = (ev) => {
+    ev.preventDefault();
+    const amount = Number(String($('#qAmt').value).replace(/[^0-9.]/g, ''));
+    if (!amount || amount <= 0) { $('#qErr').textContent = 'Type an amount first.'; $('#qAmt').focus(); return; }
+    saveExpense({ id: null, book: f.book, amount, currency: f.currency, categoryId: $('#qCat').value, note: $('#qNote').value, date: f.date });
+    $('#qAmt').value = ''; $('#qNote').value = ''; $('#qErr').textContent = '';
+    $('#qAmt').focus();
+  };
+}
+function deskTable(list, withDate, withActions) {
+  if (!list.length) return `<div class="empty pad">${state.loaded ? 'No expenses here.' : 'Loading…'}</div>`;
+  const head = `<tr>${withDate ? '<th>Date</th>' : ''}<th>Note</th><th>Category</th>${withActions ? '<th>Book</th>' : ''}<th class="r">Amount</th>${withActions ? '<th></th>' : ''}</tr>`;
+  const row = (e) => {
+    const c = cat(e.categoryId);
+    const sub = [amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
+    return `<tr class="click" data-edit="${e.id}">
+      ${withDate ? `<td class="muted">${shortDay(e.date)}</td>` : ''}
+      <td class="strong">${esc(e.note || c.name)}${sub ? `<div class="exp-sub">${sub}</div>` : ''}</td>
+      <td>${catChip(c)}</td>
+      ${withActions ? `<td class="muted">${e.book === 'house' ? 'House' : 'Personal'}</td>` : ''}
+      <td class="r strong">−${usd(e.amountUSD)}</td>
+      ${withActions ? `<td class="r actions"><button type="button" class="mini" data-edit="${e.id}" aria-label="Edit">${icon('edit', 'currentColor', 15)}</button><button type="button" class="mini danger" data-del="${e.id}" aria-label="Delete">${icon('trash', 'currentColor', 15)}</button></td>` : ''}
+    </tr>`;
+  };
+  let body = '';
+  if (withActions) {
+    groupByDay(list).forEach((g) => {
+      body += `<tr class="group"><td colspan="5"><span>${dayLabel(g.date)}</span><span>${usd(sum(g.items))}</span></td></tr>`;
+      body += g.items.map(row).join('');
+    });
+  } else body = list.map(row).join('');
+  return `<div class="table-wrap"><table class="table"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+}
+function deskHome() {
+  const { y, m } = state.month;
+  const list = inMonth('personal', y, m);
+  const total = sum(list);
+  const budget = Number(state.settings.monthlyBudget) || 0;
+  const left = budget - total;
+  const house = inMonth('house', y, m);
+  const houseAll = state.expenses.filter((e) => e.book === 'house');
+  const recent = state.expenses.filter((e) => e.book === 'personal').slice(0, 8);
+  const subsM = activeSubs().reduce((s, x) => s + subMonthlyUSD(x), 0);
+  const nextSub = activeSubs()[0];
+  return `
+    <div class="desk-head">${monthSwitcher('home')}<div class="muted">Personal · USD · ${Number(rate()).toLocaleString('en-US')} ៛ = $1</div></div>
+    <div class="stats">
+      <div class="card stat"><div class="label">Spent this month</div><div class="stat-num">${usd(total)}</div>
+        ${budget ? `<div class="bar"><span style="width:${Math.min(100, total / budget * 100)}%"></span></div><div class="muted">${Math.round(total / budget * 100)}% of ${usd(budget)} budget · ${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}</div>` : ''}</div>
+      <div class="card stat"><div class="label">In riel</div><div class="stat-num">${riel(total * rate())}</div><div class="muted">${plural(list.length, 'expense', 'expenses')} this month</div></div>
+      <a class="card stat link-card" href="#subs"><div class="label">Subscriptions</div><div class="stat-num">${usd(subsM)}<span class="per"> /month</span></div><div class="muted">${nextSub ? `${esc(nextSub.name)} renews ${inDays(daysUntil(nextSub.next))}` : 'None added yet'}</div></a>
+      <a class="card stat link-card" href="#house"><div class="label">House this month</div><div class="stat-num">${usd(sum(house))}</div><div class="muted">All time ${usd(sum(houseAll))}</div></a>
+    </div>
+    <div class="desk-cols">
+      <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
+      <div class="side-col">${deskQuickAdd()}<div class="card"><div class="card-title">By category</div>${categoryBreakdown(list)}</div></div>
+    </div>`;
+}
+
 // =====================================================================
-// History (phone list, also used for filters on desktop)
+// History
 // =====================================================================
 function historyList() {
   const h = state.hist;
   const q = h.q.trim().toLowerCase();
   return state.expenses.filter((e) =>
     (h.book === 'all' || e.book === h.book) &&
-    sameMonth(e.date, h.y, h.m) &&
+    (h.y === 'all' || sameMonth(e.date, h.y, h.m)) &&
     (h.cat === 'all' || e.categoryId === h.cat) &&
     (!q || (e.note || '').toLowerCase().includes(q) || cat(e.categoryId).name.toLowerCase().includes(q)));
 }
@@ -383,14 +590,17 @@ function groupByDay(list) {
 }
 function historyFilters() {
   const h = state.hist;
-  const books = h.book === 'all' ? state.cats : catsFor(h.book);
+  const books = h.book === 'all' ? state.cats : catsFor(h.book, true);
   const catOpts = ['<option value="all">All categories</option>'].concat(books.map((c) =>
-    `<option value="${c.id}" ${h.cat === c.id ? 'selected' : ''}>${esc(c.name)}${h.book === 'all' ? (c.book === 'house' ? ' (House)' : '') : ''}</option>`)).join('');
-  const monthOpts = [];
-  for (let i = 0; i < 24; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    monthOpts.push(`<option value="${d.getFullYear()}-${d.getMonth()}" ${d.getFullYear() === h.y && d.getMonth() === h.m ? 'selected' : ''}>${monthLabel(d.getFullYear(), d.getMonth())}</option>`);
-  }
+    `<option value="${c.id}" ${h.cat === c.id ? 'selected' : ''}>${esc(c.name)}${h.book === 'all' && c.book === 'house' ? ' (House)' : ''}</option>`)).join('');
+  const seen = new Set();
+  const months = [];
+  const pushM = (y, m) => { const k = y + '-' + m; if (!seen.has(k)) { seen.add(k); months.push([y, m]); } };
+  for (let i = 0; i < 12; i++) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); pushM(d.getFullYear(), d.getMonth()); }
+  state.expenses.forEach((e) => pushM(e.date.getFullYear(), e.date.getMonth()));
+  months.sort((a, b) => (b[0] - a[0]) || (b[1] - a[1]));
+  const monthOpts = [`<option value="all" ${h.y === 'all' ? 'selected' : ''}>All time</option>`]
+    .concat(months.map(([y, m]) => `<option value="${y}-${m}" ${y === h.y && m === h.m ? 'selected' : ''}>${monthLabel(y, m)}</option>`));
   return `
     <label class="search">${icon('search', 'currentColor', 18)}<input id="histQ" aria-label="Search notes" placeholder="Search notes" value="${esc(h.q)}"></label>
     <div class="filters">
@@ -406,7 +616,8 @@ function historyFilters() {
 function phoneHistoryBody() {
   const list = historyList();
   if (!list.length) return `<div class="card empty">${state.loaded ? 'No expenses match.' : 'Loading…'}</div>`;
-  return groupByDay(list).map((g) => `
+  return `<div class="muted" style="padding:0 4px">${plural(list.length, 'expense', 'expenses')} · <b style="color:var(--text)">${usd(sum(list))}</b></div>` +
+    groupByDay(list).map((g) => `
     <div class="section">
       <div class="day-head"><span>${dayLabel(g.date)}</span><span>${usd(sum(g.items))}</span></div>
       <div class="list">${g.items.map(expenseRow).join('')}</div>
@@ -414,6 +625,257 @@ function phoneHistoryBody() {
 }
 function phoneHistory() {
   return `<h1 class="title">History</h1>${historyFilters()}<div id="histBody" class="sections">${phoneHistoryBody()}</div>`;
+}
+function deskHistory() {
+  const list = historyList();
+  return `
+    <div class="desk-head"><h1 class="title" style="margin:0">History</h1><div class="muted" id="histCount">${plural(list.length, 'expense', 'expenses')} · <b style="color:var(--text)">${usd(sum(list))}</b></div></div>
+    <div class="desk-filters">${historyFilters()}</div>
+    <div class="card table-card" id="histBody">${deskTable(list, false, true)}</div>
+    <div class="muted">Click a row to edit it. Hover a row to delete it.</div>`;
+}
+
+// =====================================================================
+// House
+// =====================================================================
+function houseScreen(desk) {
+  const all = state.expenses.filter((e) => e.book === 'house');
+  const r = state.houseRange;
+  const y = now.getFullYear();
+  const inRange = all.filter((e) => r === 'all' || (r === 'year' ? e.date.getFullYear() === y : sameMonth(e.date, y, now.getMonth())));
+  const total = sum(inRange);
+  const first = all.length ? all[all.length - 1].date : null;
+  const thisMonth = sum(all.filter((e) => sameMonth(e.date, y, now.getMonth())));
+  const rangeLabel = { all: 'all time', year: 'in ' + y, month: 'this month' }[r];
+
+  const yearsMap = {};
+  all.forEach((e) => { const k = e.date.getFullYear(); yearsMap[k] = (yearsMap[k] || 0) + (Number(e.amountUSD) || 0); });
+  const years = Object.keys(yearsMap).map(Number).sort((a, b) => a - b).slice(-8);
+  const max = Math.max(1, ...years.map((k) => yearsMap[k]));
+  const bars = years.length ? years.map((k) => `<div class="ybar"><div class="ybar-val">${usd0(yearsMap[k])}</div><div class="ybar-col" style="height:${Math.max(4, Math.round(yearsMap[k] / max * 96))}px;${k === y ? 'background:var(--green)' : ''}"></div><div class="ybar-lbl">${k}</div></div>`).join('')
+    : '<div class="muted">Add or import house expenses to see the years.</div>';
+
+  const seg = [['all', 'All time'], ['year', String(y)], ['month', 'This month']].map(([v, l]) =>
+    `<button type="button" data-hrange="${v}" aria-pressed="${r === v}">${l}</button>`).join('');
+
+  const hero = `<div class="card">
+      <div class="label">Spent on the house, ${rangeLabel}</div>
+      <div class="amount-line"><div class="big-amount">${usd(total)}</div><div class="muted">≈ ${rielShort(total * rate())}</div></div>
+      <div class="muted">${first ? `Since ${first.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} · ` : ''}${plural(all.length, 'entry', 'entries')} · this month ${usd(thisMonth)}</div>
+    </div>`;
+  const yearsCard = `<div class="card"><div class="card-title">By year</div><div class="ybars">${bars}</div></div>`;
+  const catCard = `<div class="card"><div class="card-title">By category · ${rangeLabel}</div>${categoryBreakdown(inRange, 1)}</div>`;
+  const actions = `<div class="house-actions">
+      <a class="btn btn-plain" href="#history" id="seeHouse">See all house expenses</a>
+      <a class="btn btn-plain dashed" href="#import" id="goImport">${icon('download', 'currentColor', 18)}Import past house expenses</a>
+    </div>`;
+  const head = `<div class="${desk ? 'desk-head' : 'row'}" style="align-items:flex-start">
+      <div><h1 class="title" style="margin:0">House</h1><p class="muted" style="margin:4px 0 0">Homeland house</p></div>
+      <button class="round-btn green" type="button" id="addHouse" aria-label="Add house expense">${icon('plus', '#0A0A0A', 20)}</button>
+    </div>`;
+  if (!desk) return `${head}<div class="seg" role="group" aria-label="Period">${seg}</div>${hero}${yearsCard}${catCard}${actions}`;
+  return `${head}<div class="seg" role="group" aria-label="Period" style="max-width:420px">${seg}</div>
+    <div class="desk-cols">
+      <div class="col-main">${hero}${yearsCard}</div>
+      <div class="side-col">${catCard}${actions}</div>
+    </div>`;
+}
+
+// =====================================================================
+// Import
+// =====================================================================
+function importScreen() {
+  const im = state.imp;
+  const cats = catsFor(im.book);
+  const p = im.parsed;
+  let preview = '';
+  if (p && p.error) preview = `<div class="card"><div class="error">${esc(p.error)}</div></div>`;
+  else if (p) {
+    const ok = p.rows.filter((r) => !r.issues.length);
+    const bad = p.rows.filter((r) => r.issues.length);
+    const unknown = ok.filter((r) => !r.categoryId);
+    const names = [...new Set(unknown.map((r) => r.catName || '(empty)'))];
+    if (!im.fallbackCat || !cats.some((c) => c.id === im.fallbackCat)) im.fallbackCat = (cats.find((c) => /other/i.test(c.name)) || cats[cats.length - 1] || {}).id;
+    const total = ok.reduce((s, r) => s + toUSD(r.amount, r.currency), 0);
+    preview = `<div class="card">
+      <div class="row"><span class="card-title">3 · Check before import</span><span class="muted">${plural(ok.length, 'row', 'rows')} ready · ${usd(total)}</span></div>
+      ${unknown.length ? `<div class="warn">${plural(unknown.length, 'row has', 'rows have')} a category I don't know (${names.slice(0, 4).map(esc).join(', ')}${names.length > 4 ? '…' : ''}).
+        <label class="warn-pick">Put them in <select class="select" id="impFallback">${cats.map((c) => `<option value="${c.id}" ${c.id === im.fallbackCat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+        <div class="muted">Or add those categories in Settings first, then choose the file again.</div></div>` : ''}
+      ${bad.length ? `<div class="warn bad">${plural(bad.length, 'row', 'rows')} will be skipped:<ul>${bad.slice(0, 6).map((r) => `<li>Row ${r.rowNo}: ${r.issues.join(', ')}</li>`).join('')}${bad.length > 6 ? `<li>…and ${bad.length - 6} more</li>` : ''}</ul></div>` : ''}
+      <div class="imp-list">${ok.slice(0, 6).map((r) => `<div class="imp-row"><span class="grow"><span class="exp-title">${esc(r.note || r.catName || 'Expense')}</span><span class="exp-sub">${shortDay(r.date)} · ${r.categoryId ? esc(cat(r.categoryId).name) : `<span class="warn-text">${esc(r.catName || 'no category')} → ${esc(cat(im.fallbackCat).name)}</span>`}</span></span><b>${r.currency === 'KHR' ? riel(r.amount) : usd(r.amount)}</b></div>`).join('')}
+      ${ok.length > 6 ? `<div class="muted" style="padding-top:8px">…and ${ok.length - 6} more</div>` : ''}</div>
+    </div>
+    <div class="error" id="impErr">${esc(im.progress && im.progress.startsWith('!') ? im.progress.slice(1) : '')}</div>
+    <button class="btn" type="button" id="doImport" ${ok.length && !im.busy ? '' : 'disabled'}>${im.busy ? esc(im.progress || 'Importing…') : `Import ${plural(ok.length, 'expense', 'expenses')}`}</button>`;
+  }
+  return `
+    <div class="row" style="justify-content:flex-start;gap:12px">
+      <a href="#${state.impBack || 'house'}" class="round-btn" aria-label="Back">${icon('left', 'currentColor', 18)}</a>
+      <h1 class="title" style="margin:0;font-size:22px">Import past expenses</h1>
+    </div>
+    <div class="section"><div class="section-title">Import into</div>
+      <div class="seg" role="group" aria-label="Book">
+        <button type="button" data-ibook="personal" aria-pressed="${im.book === 'personal'}">Personal</button>
+        <button type="button" data-ibook="house" aria-pressed="${im.book === 'house'}">House</button>
+      </div></div>
+    <div class="card step"><span class="step-n">1</span><div class="grow"><div class="card-title">Fill in the template</div><div class="muted">Date · Amount · Currency · Category · Note</div></div>
+      <button class="btn btn-plain mini-btn" type="button" id="tplX">Excel</button><button class="btn btn-plain mini-btn" type="button" id="tplC">CSV</button></div>
+    <div class="card step"><span class="step-n">2</span><div class="grow"><div class="card-title">${im.fileName ? esc(im.fileName) : 'Choose your file'}</div><div class="muted">${p && p.rows ? plural(p.rows.length, 'row', 'rows') + ' found' : '.xlsx, .xls or .csv'}</div></div>
+      <label class="btn btn-plain mini-btn file-btn">${im.fileName ? 'Change' : 'Choose file'}<input type="file" id="impFile" accept=".xlsx,.xls,.csv,text/csv"></label></div>
+    ${preview}
+    <a href="#add" class="center-link" id="oneByOne">Or add one at a time with a past date</a>`;
+}
+function bindImport() {
+  const im = state.imp;
+  $$('[data-ibook]').forEach((b) => { b.onclick = async () => {
+    if (im.book === b.dataset.ibook) return;
+    im.book = b.dataset.ibook; im.fallbackCat = null;
+    if (im.file) { try { im.parsed = await parseFile(im.file, im.book, catsFor(im.book)); } catch (e) { im.parsed = { error: e.message }; } }
+    render();
+  }; });
+  $('#tplX').onclick = () => downloadTemplate(im.book, catsFor(im.book), 'xlsx').catch((e) => toast(e.message));
+  $('#tplC').onclick = () => downloadTemplate(im.book, catsFor(im.book), 'csv').catch((e) => toast(e.message));
+  $('#impFile').onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    im.file = file; im.fileName = file.name; im.progress = '';
+    try { im.parsed = await parseFile(file, im.book, catsFor(im.book)); }
+    catch (err) { im.parsed = { error: 'Could not read this file: ' + err.message }; }
+    render();
+  };
+  const fbk = $('#impFallback'); if (fbk) fbk.onchange = (e) => { im.fallbackCat = e.target.value; render(); };
+  $('#oneByOne').onclick = (ev) => { ev.preventDefault(); state.returnTo = state.impBack || 'house'; state.form = newForm(im.book); location.hash = 'add'; };
+  const go = $('#doImport'); if (go) go.onclick = runImport;
+}
+async function runImport() {
+  const im = state.imp;
+  const ok = im.parsed.rows.filter((r) => !r.issues.length);
+  if (!ok.length) return;
+  im.busy = true; im.progress = 'Importing…'; render();
+  try {
+    for (let i = 0; i < ok.length; i += 400) {
+      const b = writeBatch(db);
+      ok.slice(i, i + 400).forEach((r) => {
+        b.set(doc(userCol('expenses')), {
+          book: im.book, date: Timestamp.fromDate(r.date), amount: Number(r.amount), currency: r.currency,
+          rateUsed: rate(), amountUSD: toUSD(r.amount, r.currency), categoryId: r.categoryId || im.fallbackCat,
+          note: r.note, source: 'import', createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+        });
+      });
+      im.progress = `Importing ${Math.min(i + 400, ok.length)} of ${ok.length}…`; render();
+      await b.commit();
+    }
+    toast(`${plural(ok.length, 'expense', 'expenses')} imported`);
+    const book = im.book;
+    state.imp = { book, parsed: null, fileName: '', fallbackCat: null, busy: false, progress: '' };
+    if (book === 'personal') state.hist = { ...state.hist, book: 'personal', y: 'all', cat: 'all', q: '' };
+    location.hash = book === 'house' ? 'house' : 'history';
+  } catch (e) {
+    im.busy = false; im.progress = '!Import stopped: ' + (e.code || e.message) + '. Check the internet connection and try again.';
+    render();
+  }
+}
+
+// =====================================================================
+// Subscriptions
+// =====================================================================
+function subRow(s) {
+  const c = cat(s.categoryId);
+  const d = daysUntil(s.next);
+  const st = s.status || 'active';
+  const meta = st === 'active'
+    ? `${s.cycle === 'yearly' ? 'Yearly' : 'Monthly'} · renews ${shortDay(s.next)}`
+    : (st === 'paused' ? 'Paused' : 'Cancelled');
+  const per = s.cycle === 'yearly' ? `/year · ${usd(subMonthlyUSD(s))}/mo` : '/month';
+  return `<button class="exp-row" type="button" data-sub="${s.id}">
+    ${catTile(c, 40, 20, 12)}
+    <span class="grow"><span class="exp-title">${esc(s.name)}</span><span class="exp-sub">${meta}</span></span>
+    <span class="sub-amt"><b>${s.currency === 'KHR' ? riel(s.amount) : usd(s.amount)}</b><span class="exp-sub">${per}</span>${st === 'active' && d <= 7 ? `<span class="badge">${inDays(d)}</span>` : ''}</span>
+  </button>`;
+}
+function subsScreen(desk) {
+  const act = activeSubs();
+  const monthly = act.reduce((s, x) => s + subMonthlyUSD(x), 0);
+  const soon = act.filter((s) => daysUntil(s.next) <= 7);
+  const later = act.filter((s) => daysUntil(s.next) > 7);
+  const inactive = state.subs.filter((s) => (s.status || 'active') !== 'active');
+  const summary = `<div class="card">
+      <div class="row" style="align-items:flex-end">
+        <div style="display:flex;flex-direction:column;gap:6px"><div class="label">Per month</div><div class="big-amount" style="font-size:34px">${usd(monthly)}</div><div class="muted">${usd(monthly * 12)} a year</div></div>
+        <div style="text-align:right"><div style="font-size:26px;font-weight:700">${act.length}</div><div class="muted">active</div></div>
+      </div></div>`;
+  const empty = !state.subs.length ? `<div class="card empty">${state.subsLoaded ? 'No subscriptions yet. Tap <b>+</b> to add one, like Netflix or iCloud.<br>Each renewal is added to your expenses automatically.' : 'Loading…'}</div>` : '';
+  const lists = `
+    ${soon.length ? `<div class="section"><div class="section-title">Due soon</div><div class="list soon">${soon.map(subRow).join('')}</div></div>` : ''}
+    ${later.length ? `<div class="section"><div class="section-head"><span class="section-title" style="padding:0">All subscriptions</span><span class="muted">Sorted by next renewal</span></div><div class="list">${later.map(subRow).join('')}</div></div>` : ''}
+    ${inactive.length ? `<div class="section"><div class="section-title">Paused and cancelled</div><div class="list dim">${inactive.map(subRow).join('')}</div></div>` : ''}
+    ${state.subs.length ? '<div class="muted center">Each renewal is added to your expenses on its billing date.</div>' : ''}`;
+  const head = `<div class="${desk ? 'desk-head' : 'row'}"><h1 class="title" style="margin:0">Subscriptions</h1>
+    <button class="round-btn green" type="button" id="addSub" aria-label="Add subscription">${icon('plus', '#0A0A0A', 20)}</button></div>`;
+  if (!desk) return head + summary + empty + lists;
+  return `${head}<div class="desk-cols"><div class="col-main">${empty}${lists}</div><div class="side-col">${summary}</div></div>`;
+}
+function subFormScreen() {
+  const f = state.subForm;
+  const cats = catsFor(f.book);
+  if (!cats.some((c) => c.id === f.categoryId)) f.categoryId = (cats.find((c) => /bill/i.test(c.name)) || cats[0] || {}).id;
+  const seg = (attr, val, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-${attr}="${v}" aria-pressed="${val === v}">${l}</button>`).join('')}</div>`;
+  return `<div class="add">
+    <div class="add-head">
+      <a href="#subs" class="round-btn" aria-label="Close">${icon('close', 'currentColor', 18)}</a>
+      <div class="card-title">${f.id ? 'Edit subscription' : 'New subscription'}</div>
+      ${f.id ? `<button type="button" class="round-btn danger" id="delSub" aria-label="Delete subscription">${icon('trash', 'currentColor', 18)}</button>` : '<span style="width:44px"></span>'}
+    </div>
+    <label class="field"><span>Name</span><input id="sName" value="${esc(f.name)}" placeholder="e.g. Netflix" maxlength="40"></label>
+    <div class="two">
+      <label class="field grow"><span>Amount</span><input id="sAmt" inputmode="decimal" value="${esc(f.amountStr)}" placeholder="${f.currency === 'KHR' ? '0' : '0.00'}"></label>
+      <div class="field"><span>Currency</span>${seg('scur', f.currency, [['USD', 'USD'], ['KHR', 'Riel']])}</div>
+    </div>
+    <div class="field"><span>Repeats</span>${seg('scycle', f.cycle, [['monthly', 'Monthly'], ['yearly', 'Yearly']])}</div>
+    <label class="field"><span>Next billing date</span><input type="date" id="sDate" value="${f.date}"></label>
+    <div class="two">
+      <div class="field grow"><span>Book</span>${seg('sbook', f.book, [['personal', 'Personal'], ['house', 'House']])}</div>
+      <label class="field grow"><span>Category</span><select class="select tall" id="sCat">${cats.map((c) => `<option value="${c.id}" ${c.id === f.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+    </div>
+    <div class="toggle-row"><div class="grow"><div class="card-title" style="font-size:14px">Remind me</div><div class="muted">1 day before it renews (when you open the app)</div></div>
+      <button type="button" class="switch" id="sRemind" role="switch" aria-checked="${f.remind}" aria-label="Remind me"><span></span></button></div>
+    ${f.id ? `<div class="field"><span>Status</span>${seg('sstatus', f.status, [['active', 'Active'], ['paused', 'Paused'], ['cancelled', 'Cancelled']])}</div>
+      <div class="muted">Paused or cancelled subscriptions stop adding expenses. Past renewals stay in your history.</div>` : ''}
+    <div class="error" id="subErr" role="alert"></div>
+    <button class="btn" type="button" id="saveSub">${f.id ? 'Save changes' : 'Save subscription'}</button>
+  </div>`;
+}
+function bindSubForm() {
+  const f = state.subForm;
+  const keep = () => { f.name = $('#sName').value; f.amountStr = $('#sAmt').value; f.date = $('#sDate').value || f.date; f.categoryId = $('#sCat').value; };
+  $$('[data-scur]').forEach((b) => { b.onclick = () => { keep(); f.currency = b.dataset.scur; render(); }; });
+  $$('[data-scycle]').forEach((b) => { b.onclick = () => { keep(); f.cycle = b.dataset.scycle; render(); }; });
+  $$('[data-sbook]').forEach((b) => { b.onclick = () => { keep(); f.book = b.dataset.sbook; f.categoryId = null; render(); }; });
+  $$('[data-sstatus]').forEach((b) => { b.onclick = () => { keep(); f.status = b.dataset.sstatus; render(); }; });
+  $('#sRemind').onclick = () => { keep(); f.remind = !f.remind; render(); };
+  const del = $('#delSub');
+  if (del) del.onclick = () => {
+    if (!confirm(`Delete "${f.name}"? Past renewals stay in your expenses. To keep it listed, set it to Cancelled instead.`)) return;
+    deleteDoc(doc(userCol('subscriptions'), f.id)).catch((e) => toast('Not deleted: ' + (e.code || e.message)));
+    toast('Subscription deleted'); state.subForm = null; location.hash = 'subs';
+  };
+  $('#saveSub').onclick = () => {
+    keep();
+    const amount = Number(String(f.amountStr).replace(/[^0-9.]/g, ''));
+    if (!f.name.trim()) { $('#subErr').textContent = 'Type a name.'; return; }
+    if (!amount || amount <= 0) { $('#subErr').textContent = 'Type the amount.'; return; }
+    if (!f.date) { $('#subErr').textContent = 'Pick the next billing date.'; return; }
+    const next = parseYmd(f.date);
+    const data = {
+      name: f.name.trim(), amount, currency: f.currency, cycle: f.cycle, nextBillingDate: Timestamp.fromDate(next),
+      anchorDay: next.getDate(), book: f.book, categoryId: f.categoryId, remind: f.remind, status: f.status, updatedAt: serverTimestamp()
+    };
+    const p = f.id ? updateDoc(doc(userCol('subscriptions'), f.id), data) : addDoc(userCol('subscriptions'), { ...data, createdAt: serverTimestamp() });
+    p.catch((e) => toast('Not saved: ' + (e.code || e.message)));
+    toast(f.id ? 'Subscription updated' : 'Subscription saved');
+    if (f.remind && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+    state.subForm = null; location.hash = 'subs';
+  };
 }
 
 // =====================================================================
@@ -429,9 +891,11 @@ function fmtAmountStr(s, cur) {
 function addScreen() {
   const f = state.form;
   const cats = catsFor(f.book);
-  if (!cats.some((c) => c.id === f.categoryId)) f.categoryId = state.lastCat[f.book] || (cats[0] || {}).id;
+  const hiddenCurrent = f.id && state.catById[f.categoryId] && !cats.some((c) => c.id === f.categoryId);
+  if (!cats.some((c) => c.id === f.categoryId) && !hiddenCurrent) f.categoryId = state.lastCat[f.book] || (cats[0] || {}).id;
+  const shown = hiddenCurrent ? cats.concat([state.catById[f.categoryId]]) : cats;
   const dark = isDark();
-  const catBtns = cats.map((c) => {
+  const catBtns = shown.map((c) => {
     const col = catColor(c.color, dark);
     const sel = c.id === f.categoryId;
     return `<button type="button" class="cat-btn ${sel ? 'sel' : ''}" data-cat="${c.id}" aria-pressed="${sel}">${catIcon(c.icon, sel ? 'currentColor' : col.fg, 22)}<span>${esc(c.name)}</span></button>`;
@@ -491,6 +955,7 @@ function bindAdd() {
   if (del) del.onclick = () => { if (removeExpense(f.id) !== false) { state.form = null; location.hash = state.returnTo || 'home'; } };
   addKeyHandler = (ev) => {
     if (ev.target && (ev.target.id === 'note' || ev.target.type === 'date')) { if (ev.key === 'Enter' && ev.target.id === 'note') submitAdd(); return; }
+    if (ev.target && ev.target.tagName === 'BUTTON' && ev.key === 'Enter') return;
     if (/^[0-9]$/.test(ev.key)) press(ev.key);
     else if (ev.key === '.' || ev.key === ',') press('.');
     else if (ev.key === 'Backspace') press('del');
@@ -500,10 +965,10 @@ function bindAdd() {
 }
 let addKeyHandler = null;
 document.addEventListener('keydown', (ev) => {
-  if (currentRoute().name === 'add' || currentRoute().name === 'edit') { if (addKeyHandler) addKeyHandler(ev); return; }
-  // Desktop shortcut: N opens Add expense (when not typing in a field)
-  if (state.user && (ev.key === 'n' || ev.key === 'N') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && !ev.metaKey && !ev.ctrlKey) {
-    ev.preventDefault(); openAdd('personal');
+  const rn = currentRoute().name;
+  if (rn === 'add' || rn === 'edit') { if (addKeyHandler) addKeyHandler(ev); return; }
+  if (state.user && (ev.key === 'n' || ev.key === 'N') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+    ev.preventDefault(); openAdd(rn === 'house' ? 'house' : 'personal');
   }
 });
 function submitAdd() {
@@ -516,141 +981,149 @@ function submitAdd() {
   location.hash = state.returnTo || 'home';
 }
 function openAdd(book = 'personal') {
-  state.returnTo = currentRoute().name === 'add' ? state.returnTo : currentRoute().name;
+  const rn = currentRoute().name;
+  const tabs = ['home', 'history', 'house', 'subs', 'settings'];
+  state.returnTo = tabs.includes(rn) ? rn : (PARENT[rn] || 'home');
   state.form = newForm(book);
   location.hash = 'add';
 }
 
 // =====================================================================
-// Placeholder tabs + Settings
+// Settings + categories
 // =====================================================================
-function placeholder(tab) {
-  if (tab === 'house') {
-    const { y, m } = state.month;
-    const list = inMonth('house', y, m);
-    const all = state.expenses.filter((e) => e.book === 'house');
-    return `<h1 class="title">House</h1><p class="subtitle">Homeland house</p>
-      <div class="card"><div class="label">Spent on the house, all time</div><div class="big-amount">${usd(sum(all))}</div>
-      <div class="muted">${all.length} ${all.length === 1 ? "entry" : "entries"} · this month ${usd(sum(list))}</div></div>
-      <button class="btn" type="button" id="addHouse">Add house expense</button>
-      <div class="card coming">The full House dashboard (years, categories) arrives in <b>Phase 3</b>.<br>Importing past data arrives in <b>Phase 4</b>.</div>`;
-  }
-  return `<h1 class="title">Subscriptions</h1><div class="card coming">Subscriptions and automatic renewals arrive in <b>Phase 5</b>.</div>`;
-}
 function settingsScreen() {
   const t = getThemeChoice();
   const seg = ['light', 'dark', 'auto'].map((v) => `<button type="button" data-theme-choice="${v}" aria-pressed="${t === v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('');
   const s = state.settings;
+  const notif = !('Notification' in window) ? 'Not supported here'
+    : Notification.permission === 'granted' ? 'On' : Notification.permission === 'denied' ? 'Blocked in browser settings' : '';
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const install = isStandalone() ? '<span class="val">Installed</span>'
+    : installPrompt ? '<button class="btn small-btn inline" type="button" id="installBtn">Install</button>'
+    : `<span class="val small">${ios ? 'Safari: Share → Add to Home Screen' : 'Browser menu → Install app'}</span>`;
   return `
     <h1 class="title">Settings</h1>
     <div class="card" style="gap:6px"><div class="label">Connection</div><div id="sync" style="font-size:14px">${syncHTML()}</div></div>
     <div class="section"><div class="section-title">Appearance</div><div class="seg" role="group" aria-label="Theme">${seg}</div></div>
     <div class="section"><div class="section-title">Money</div>
       <div class="list">
-        <div class="list-row"><span class="grow">Main currency</span><span class="val">${esc(s.mainCurrency)} $</span></div>
-        <div class="list-row"><span class="grow">Riel rate</span><span class="val">${Number(s.rielRate).toLocaleString('en-US')} ៛ = $1</span></div>
-        <div class="list-row"><span class="grow">Monthly budget</span><span class="val">${usd(s.monthlyBudget)}</span></div>
+        <div class="list-row"><span class="grow">Main currency</span><span class="val">USD $</span></div>
+        <label class="list-row"><span class="grow">Riel rate <span class="muted">(៛ for $1)</span></span><input class="inline-input" id="setRate" inputmode="numeric" value="${Number(s.rielRate)}"></label>
+        <label class="list-row"><span class="grow">Monthly budget <span class="muted">($, Personal)</span></span><input class="inline-input" id="setBudget" inputmode="decimal" value="${Number(s.monthlyBudget)}"></label>
       </div>
-      <div class="muted" style="padding:0 4px">Editing these comes in Phase 6.</div></div>
+      <div class="muted" style="padding:0 4px">Changing the rate only affects new expenses. Old ones keep the rate they were saved with.</div></div>
+    <div class="section"><div class="section-title">Categories</div>
+      <div class="list">
+        <a class="list-row" href="#categories" data-catbook="personal"><span class="grow">Personal categories</span><span class="val">${catsFor('personal').length}</span>${icon('right', 'currentColor', 16)}</a>
+        <a class="list-row" href="#categories" data-catbook="house"><span class="grow">House categories</span><span class="val">${catsFor('house').length}</span>${icon('right', 'currentColor', 16)}</a>
+      </div></div>
+    <div class="section"><div class="section-title">Data</div>
+      <div class="list">
+        <a class="list-row" href="#import" id="setImport"><span class="grow">Import past expenses</span><span class="val">Excel, CSV</span>${icon('right', 'currentColor', 16)}</a>
+        <div class="list-row wrap"><span class="grow">Export to Excel</span>
+          <select class="select" id="expBook" aria-label="Which book"><option value="all">All books</option><option value="personal">Personal</option><option value="house">House</option></select>
+          <button class="btn small-btn inline" type="button" id="expBtn">${icon('download', '#0A0A0A', 16)}Export</button></div>
+      </div>
+      <div class="muted" style="padding:0 4px">Export now and then to keep your own backup.</div></div>
+    <div class="section"><div class="section-title">This device</div>
+      <div class="list">
+        <div class="list-row"><span class="grow">Renewal reminders</span>${notif ? `<span class="val">${notif}</span>` : '<button class="btn btn-plain small-btn inline" type="button" id="notifBtn">Turn on</button>'}</div>
+        <div class="list-row"><span class="grow">Install app</span>${install}</div>
+      </div></div>
     <div class="section"><div class="section-title">Account</div>
       <div class="list"><div class="list-row"><span class="grow">Signed in as</span><span class="val">${esc(state.user.email)}</span></div></div>
       <button class="btn btn-plain" type="button" id="signOut">Sign out</button></div>`;
 }
+function bindSettings() {
+  $$('[data-theme-choice]').forEach((b) => { b.onclick = () => { setTheme(b.dataset.themeChoice); render(); }; });
+  $('#signOut').onclick = () => { unsubs.forEach((u) => u()); unsubs = []; signOut(auth); };
+  const num = (el, key, min, max) => {
+    el.onchange = () => {
+      const v = Number(String(el.value).replace(/[^0-9.]/g, ''));
+      if (!(v >= min && v <= max)) { toast(`Use a number between ${min.toLocaleString()} and ${max.toLocaleString()}`); el.value = state.settings[key]; return; }
+      if (v !== Number(state.settings[key])) saveSettings({ [key]: v });
+    };
+    el.onkeydown = (e) => { if (e.key === 'Enter') el.blur(); };
+  };
+  num($('#setRate'), 'rielRate', 1000, 10000);
+  num($('#setBudget'), 'monthlyBudget', 0, 1000000);
+  $$('[data-catbook]').forEach((a) => { a.onclick = () => { state.catBook = a.dataset.catbook; state.newCat = null; }; });
+  $('#setImport').onclick = () => { state.impBack = 'settings'; };
+  $('#expBtn').onclick = async () => {
+    try { const n = await exportExpenses(state.expenses, (id) => cat(id).name, $('#expBook').value); toast(`Exported ${plural(n, 'expense', 'expenses')}`); }
+    catch (e) { toast('Export failed: ' + e.message); }
+  };
+  const nb = $('#notifBtn'); if (nb) nb.onclick = async () => { try { await Notification.requestPermission(); } catch (e) {} remindRenewals(); render(); };
+  const ib = $('#installBtn'); if (ib) ib.onclick = async () => { installPrompt.prompt(); try { await installPrompt.userChoice; } catch (e) {} installPrompt = null; render(); };
+}
 
-// =====================================================================
-// DESKTOP: Home + History
-// =====================================================================
-function deskQuickAdd() {
-  const f = state.quick || (state.quick = { book: 'personal', currency: 'USD', categoryId: null, date: todayYmd() });
-  const cats = catsFor(f.book);
-  if (!cats.some((c) => c.id === f.categoryId)) f.categoryId = state.lastCat[f.book] || (cats[0] || {}).id;
-  return `<form class="card quick" id="quickForm" novalidate>
-    <div class="row"><div class="card-title">Quick add</div>
-      <div class="seg small" role="group" aria-label="Book">
-        <button type="button" data-qbook="personal" aria-pressed="${f.book === 'personal'}">Personal</button>
-        <button type="button" data-qbook="house" aria-pressed="${f.book === 'house'}">House</button>
-      </div></div>
-    <div class="q-row">
-      <label class="q-grow"><span class="sr">Amount</span><input id="qAmt" class="input big" inputmode="decimal" placeholder="${f.currency === 'KHR' ? '0 ៛' : '$ 0.00'}" autocomplete="off"></label>
-      <select class="select" id="qCur" aria-label="Currency"><option value="USD" ${f.currency === 'USD' ? 'selected' : ''}>USD</option><option value="KHR" ${f.currency === 'KHR' ? 'selected' : ''}>Riel</option></select>
-    </div>
-    <div class="q-row">
-      <select class="select q-grow" id="qCat" aria-label="Category">${cats.map((c) => `<option value="${c.id}" ${c.id === f.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
-      <input type="date" class="input" id="qDate" value="${f.date}" max="${todayYmd()}" aria-label="Date">
-    </div>
-    <label><span class="sr">Note</span><input id="qNote" class="input" placeholder="Note (optional)" maxlength="80"></label>
-    <div class="error" id="qErr" role="alert"></div>
-    <button class="btn small-btn" type="submit">Save · Enter ↵</button>
-  </form>`;
-}
-function bindQuick() {
-  const f = state.quick;
-  $$('[data-qbook]').forEach((b) => { b.onclick = () => { f.book = b.dataset.qbook; f.categoryId = null; render(); setTimeout(() => $('#qAmt') && $('#qAmt').focus()); }; });
-  $('#qCur').onchange = (e) => { f.currency = e.target.value; $('#qAmt').placeholder = f.currency === 'KHR' ? '0 ៛' : '$ 0.00'; };
-  $('#qCat').onchange = (e) => { f.categoryId = e.target.value; };
-  $('#qDate').onchange = (e) => { if (e.target.value) f.date = e.target.value; };
-  $('#quickForm').onsubmit = (ev) => {
-    ev.preventDefault();
-    const amount = Number(String($('#qAmt').value).replace(/[^0-9.]/g, ''));
-    if (!amount || amount <= 0) { $('#qErr').textContent = 'Type an amount first.'; $('#qAmt').focus(); return; }
-    saveExpense({ id: null, book: f.book, amount, currency: f.currency, categoryId: $('#qCat').value, note: $('#qNote').value, date: f.date });
-    $('#qAmt').value = ''; $('#qNote').value = ''; $('#qErr').textContent = '';
-    $('#qAmt').focus();
-  };
-}
-function deskTable(list, withDate, withActions) {
-  if (!list.length) return `<div class="empty pad">${state.loaded ? 'No expenses yet.' : 'Loading…'}</div>`;
-  const head = `<tr>${withDate ? '<th>Date</th>' : ''}<th>Note</th><th>Category</th>${withActions ? '<th>Book</th>' : ''}<th class="r">Amount</th>${withActions ? '<th></th>' : ''}</tr>`;
-  const row = (e) => {
-    const c = cat(e.categoryId);
-    const sub = amountSub(e);
-    return `<tr class="click" data-edit="${e.id}">
-      ${withDate ? `<td class="muted">${shortDay(e.date)}</td>` : ''}
-      <td class="strong">${esc(e.note || c.name)}${sub ? `<div class="exp-sub">${sub}</div>` : ''}</td>
-      <td>${catChip(c)}</td>
-      ${withActions ? `<td class="muted">${e.book === 'house' ? 'House' : 'Personal'}</td>` : ''}
-      <td class="r strong">−${usd(e.amountUSD)}</td>
-      ${withActions ? `<td class="r actions"><button type="button" class="mini" data-edit="${e.id}" aria-label="Edit">${icon('edit', 'currentColor', 15)}</button><button type="button" class="mini danger" data-del="${e.id}" aria-label="Delete">${icon('trash', 'currentColor', 15)}</button></td>` : ''}
-    </tr>`;
-  };
-  let body = '';
-  if (withActions) {
-    groupByDay(list).forEach((g) => {
-      body += `<tr class="group"><td colspan="5"><span>${dayLabel(g.date)}</span><span>${usd(sum(g.items))}</span></td></tr>`;
-      body += g.items.map(row).join('');
-    });
-  } else body = list.map(row).join('');
-  return `<div class="table-wrap"><table class="table"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
-}
-function deskHome() {
-  const { y, m } = state.month;
-  const list = inMonth('personal', y, m);
-  const total = sum(list);
-  const budget = Number(state.settings.monthlyBudget) || 0;
-  const left = budget - total;
-  const house = inMonth('house', y, m);
-  const houseAll = state.expenses.filter((e) => e.book === 'house');
-  const recent = state.expenses.filter((e) => e.book === 'personal').slice(0, 8);
-  return `
-    <div class="desk-head">${monthSwitcher('home')}<div class="muted">Personal · USD · ${Number(state.settings.rielRate).toLocaleString('en-US')} ៛ = $1</div></div>
-    <div class="stats">
-      <div class="card stat"><div class="label">Spent this month</div><div class="stat-num">${usd(total)}</div>
-        ${budget ? `<div class="bar"><span style="width:${Math.min(100, total / budget * 100)}%"></span></div><div class="muted">${Math.round(total / budget * 100)}% of ${usd(budget)} budget · ${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}</div>` : ''}</div>
-      <div class="card stat"><div class="label">In riel</div><div class="stat-num">${riel(total * state.settings.rielRate)}</div><div class="muted">${list.length} expenses this month</div></div>
-      <div class="card stat"><div class="label">House this month</div><div class="stat-num">${usd(sum(house))}</div><div class="muted">All time ${usd(sum(houseAll))}</div></div>
-    </div>
-    <div class="desk-cols">
-      <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
-      <div class="side-col">${deskQuickAdd()}<div class="card"><div class="card-title">By category</div>${categoryBreakdown(list)}</div></div>
+function categoriesScreen() {
+  const book = state.catBook;
+  const list = catsFor(book, true);
+  const dark = isDark();
+  const rows = list.map((c) => {
+    const col = catColor(c.color, dark);
+    return `<div class="cat-edit ${c.hidden ? 'is-hidden' : ''}">
+      <span class="tile" style="width:36px;height:36px;border-radius:11px;background:${col.tint}">${catIcon(c.icon, col.fg, 18)}</span>
+      <input class="inline-input left" data-rename="${c.id}" value="${esc(c.name)}" aria-label="Category name" maxlength="30">
+      <button type="button" class="mini show" data-hide="${c.id}" aria-label="${c.hidden ? 'Show category' : 'Hide category'}" title="${c.hidden ? 'Hidden. Click to show' : 'Hide'}">${icon(c.hidden ? 'eyeoff' : 'eye', 'currentColor', 16)}</button>
     </div>`;
-}
-function deskHistory() {
-  const list = historyList();
+  }).join('');
+  const n = state.newCat;
+  const addForm = n ? `<div class="card">
+      <div class="card-title">New ${book === 'house' ? 'House' : 'Personal'} category</div>
+      <label class="field"><span>Name</span><input id="ncName" value="${esc(n.name)}" maxlength="30" placeholder="e.g. Gym"></label>
+      <div class="field"><span>Colour</span><div class="swatches">${Object.keys(COLORS).map((k) => `<button type="button" class="swatch ${n.color === k ? 'sel' : ''}" data-ncolor="${k}" style="background:${catColor(k, dark).fg}" aria-label="${k}" aria-pressed="${n.color === k}"></button>`).join('')}</div></div>
+      <div class="field"><span>Icon</span><div class="icon-pick">${Object.keys(ICONS).map((k) => `<button type="button" class="icon-btn ${n.icon === k ? 'sel' : ''}" data-nicon="${k}" aria-label="${k}" aria-pressed="${n.icon === k}">${catIcon(k, n.icon === k ? 'currentColor' : catColor(n.color, dark).fg, 20)}</button>`).join('')}</div></div>
+      <div class="error" id="ncErr"></div>
+      <div class="two"><button class="btn btn-plain" type="button" id="ncCancel">Cancel</button><button class="btn" type="button" id="ncSave" style="height:48px">Add category</button></div>
+    </div>` : `<button class="btn btn-plain" type="button" id="ncOpen">${icon('plus', 'currentColor', 18)}Add category</button>`;
   return `
-    <div class="desk-head"><h1 class="title" style="margin:0">History</h1><div class="muted">${list.length} expenses · <b style="color:var(--text)">${usd(sum(list))}</b></div></div>
-    <div class="desk-filters">${historyFilters()}</div>
-    <div class="card table-card" id="histBody">${deskTable(list, false, true)}</div>
-    <div class="muted">Click a row to edit it. Hover a row to delete it.</div>`;
+    <div class="row" style="justify-content:flex-start;gap:12px">
+      <a href="#settings" class="round-btn" aria-label="Back">${icon('left', 'currentColor', 18)}</a>
+      <h1 class="title" style="margin:0;font-size:22px">Categories</h1>
+    </div>
+    <div class="seg" role="group" aria-label="Book">
+      <button type="button" data-cbook="personal" aria-pressed="${book === 'personal'}">Personal</button>
+      <button type="button" data-cbook="house" aria-pressed="${book === 'house'}">House</button>
+    </div>
+    <div class="list">${rows}</div>
+    <div class="muted" style="padding:0 4px">Tap a name to rename it. Hidden categories disappear from the Add screen but keep their past expenses.</div>
+    ${addForm}`;
+}
+function bindCategories() {
+  $$('[data-cbook]').forEach((b) => { b.onclick = () => { state.catBook = b.dataset.cbook; state.newCat = null; render(); }; });
+  $$('[data-rename]').forEach((el) => {
+    el.onchange = () => {
+      const name = el.value.trim();
+      if (!name) { el.value = cat(el.dataset.rename).name; return; }
+      updateDoc(doc(userCol('categories'), el.dataset.rename), { name }).catch((e) => toast('Not saved: ' + (e.code || e.message)));
+      toast('Renamed');
+    };
+    el.onkeydown = (e) => { if (e.key === 'Enter') el.blur(); };
+  });
+  $$('[data-hide]').forEach((b) => { b.onclick = () => {
+    const c = cat(b.dataset.hide);
+    if (!c.hidden && catsFor(c.book).length <= 1) { toast('Keep at least one category visible'); return; }
+    updateDoc(doc(userCol('categories'), b.dataset.hide), { hidden: !c.hidden }).catch((e) => toast('Not saved: ' + (e.code || e.message)));
+  }; });
+  const open = $('#ncOpen'); if (open) open.onclick = () => { state.newCat = { name: '', color: 'violet', icon: 'other' }; render(); setTimeout(() => $('#ncName') && $('#ncName').focus()); };
+  const n = state.newCat;
+  if (n) {
+    $('#ncName').oninput = (e) => { n.name = e.target.value; };
+    $$('[data-ncolor]').forEach((b) => { b.onclick = () => { n.color = b.dataset.ncolor; render(); }; });
+    $$('[data-nicon]').forEach((b) => { b.onclick = () => { n.icon = b.dataset.nicon; render(); }; });
+    $('#ncCancel').onclick = () => { state.newCat = null; render(); };
+    $('#ncSave').onclick = () => {
+      const name = n.name.trim();
+      if (!name) { $('#ncErr').textContent = 'Type a name.'; return; }
+      if (catsFor(state.catBook, true).some((c) => c.name.toLowerCase() === name.toLowerCase())) { $('#ncErr').textContent = 'That name already exists.'; return; }
+      const order = Math.max(0, ...catsFor(state.catBook, true).map((c) => c.order || 0)) + 1;
+      addDoc(userCol('categories'), { book: state.catBook, name, color: n.color, icon: n.icon, order, hidden: false })
+        .catch((e) => toast('Not saved: ' + (e.code || e.message)));
+      toast('Category added'); state.newCat = null; render();
+    };
+  }
 }
 
 // =====================================================================
@@ -663,10 +1136,14 @@ const TABS = [
   { id: 'subs', label: 'Subscriptions', icon: 'subs' },
   { id: 'settings', label: 'Settings', icon: 'settings' }
 ];
+const PARENT = { import: 'house', categories: 'settings', sub: 'subs', subedit: 'subs' };
 function currentRoute() {
   const h = location.hash.replace('#', '');
   if (h === 'add') return { name: 'add' };
   if (h.startsWith('edit/')) return { name: 'edit', id: h.slice(5) };
+  if (h === 'sub') return { name: 'sub' };
+  if (h.startsWith('sub/')) return { name: 'subedit', id: h.slice(4) };
+  if (h === 'import' || h === 'categories') return { name: h };
   return { name: TABS.some((t) => t.id === h) ? h : 'home' };
 }
 
@@ -682,21 +1159,31 @@ function render() {
     state.form = newForm('personal', r.id);
     if (!state.form.id) { location.hash = 'history'; return; }
   }
-  const isForm = r.name === 'add' || r.name === 'edit';
-  const tab = isForm ? (state.returnTo || 'home') : r.name;
+  if (r.name === 'sub' && (!state.subForm || state.subForm.id)) state.subForm = newSubForm();
+  if (r.name === 'subedit' && (!state.subForm || state.subForm.id !== r.id)) {
+    if (!state.subsLoaded) { app.innerHTML = '<div class="loading">Loading…</div>'; return; }
+    state.subForm = newSubForm(r.id);
+    if (!state.subForm.id) { location.hash = 'subs'; return; }
+  }
+  const isForm = ['add', 'edit', 'sub', 'subedit'].includes(r.name);
+  const tab = (r.name === 'add' || r.name === 'edit') ? (state.returnTo || 'home')
+    : r.name === 'import' ? (state.impBack || 'house') : (PARENT[r.name] || r.name);
 
   let content;
-  if (isForm) content = addScreen();
+  if (r.name === 'add' || r.name === 'edit') content = addScreen();
+  else if (r.name === 'sub' || r.name === 'subedit') content = subFormScreen();
+  else if (r.name === 'import') content = importScreen();
+  else if (r.name === 'categories') content = categoriesScreen();
   else if (tab === 'home') content = desk ? deskHome() : phoneHome();
   else if (tab === 'history') content = desk ? deskHistory() : phoneHistory();
-  else if (tab === 'settings') content = settingsScreen();
-  else content = placeholder(tab);
+  else if (tab === 'house') content = houseScreen(desk);
+  else if (tab === 'subs') content = subsScreen(desk);
+  else content = settingsScreen();
 
   const nav = TABS.map((t) => `<a href="#${t.id}" ${t.id === tab ? 'aria-current="page"' : ''}>${icon(t.icon)}<span>${t.label}</span></a>`).join('');
-
-  // Keep the scroll position when re-rendering the same screen (live updates)
   const keepScroll = render._last === location.hash ? window.scrollY : 0;
   render._last = location.hash;
+  const narrow = ['import', 'categories', 'settings'].includes(r.name);
 
   if (desk) {
     app.className = 'app desk';
@@ -706,59 +1193,73 @@ function render() {
         <button class="btn side-add" type="button" id="sideAdd">${icon('plus', '#0A0A0A', 18)}Add expense<kbd>N</kbd></button>
         <nav class="side-nav">${nav}</nav>
         <div class="grow"></div>
-        <div class="side-sync" id="sideSync">${state.sync.state === 'ok' ? '<span class="dot ok"></span>Synced' : state.sync.state === 'checking' ? '<span class="dot"></span>Connecting…' : '<span class="dot bad"></span>Offline'}</div>
+        <div class="side-sync">${state.sync.state === 'ok' ? '<span class="dot ok"></span>Synced' : state.sync.state === 'checking' ? '<span class="dot"></span>Connecting…' : '<span class="dot bad"></span>Offline · changes sync later'}</div>
       </aside>
-      <main class="desk-main ${isForm ? 'form-mode' : ''}">${isForm ? `<div class="form-card card">${content}</div>` : content}</main>`;
+      <main class="desk-main ${isForm ? 'form-mode' : ''} ${narrow ? 'narrow' : ''}">${isForm ? `<div class="form-card card">${content}</div>` : content}</main>`;
   } else {
     app.className = 'app';
+    const fab = r.name === 'home';
     app.innerHTML = `
       <main class="screen ${isForm ? 'form-screen' : ''}">${content}</main>
-      ${!isForm && tab === 'home' ? `<button class="fab" type="button" aria-label="Add expense" id="fab">${icon('plus', '#0A0A0A', 28)}</button>` : ''}
+      ${fab ? `<button class="fab" type="button" aria-label="Add expense" id="fab">${icon('plus', '#0A0A0A', 28)}</button>` : ''}
       ${isForm ? '' : `<nav class="tabbar">${nav}</nav>`}`;
   }
   window.scrollTo(0, keepScroll);
-  bind(r, tab, desk, isForm);
+  bind(r, tab, desk);
 }
 
-function bind(r, tab, desk, isForm) {
-  if (isForm) { bindAdd(); return; }
-  const fab = $('#fab'); if (fab) fab.onclick = () => openAdd('personal');
-  const sa = $('#sideAdd'); if (sa) sa.onclick = () => openAdd('personal');
-  $$('[data-month]').forEach((b) => { b.onclick = () => { shiftMonth(state.month, Number(b.dataset.month.split(':')[1])); render(); }; });
+function bindEditLinks(tab) {
   $$('[data-edit]').forEach((el) => { el.onclick = (ev) => { if (ev.target.closest('[data-del]')) return; state.returnTo = tab; state.form = null; location.hash = 'edit/' + el.dataset.edit; }; });
   $$('[data-del]').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); removeExpense(b.dataset.del); }; });
+}
+
+function bind(r, tab, desk) {
+  const sa = $('#sideAdd'); if (sa) sa.onclick = () => openAdd(tab === 'house' ? 'house' : 'personal');
+  if (r.name === 'add' || r.name === 'edit') { bindAdd(); return; }
+  if (r.name === 'sub' || r.name === 'subedit') { bindSubForm(); return; }
+  if (r.name === 'import') { bindImport(); return; }
+  if (r.name === 'categories') { bindCategories(); return; }
+  const fab = $('#fab'); if (fab) fab.onclick = () => openAdd('personal');
+  $$('[data-month]').forEach((b) => { b.onclick = () => { shiftMonth(state.month, Number(b.dataset.month.split(':')[1])); render(); }; });
+  bindEditLinks(tab);
   if (desk && tab === 'home') bindQuick();
   if (tab === 'history') {
     const h = state.hist;
     $('#histQ').oninput = (e) => {
       h.q = e.target.value;
-      const body = $('#histBody');
-      body.innerHTML = desk ? deskTable(historyList(), false, true) : phoneHistoryBody();
-      if (desk) { const lst = historyList(); const c = $('.desk-head .muted'); if (c) c.innerHTML = `${lst.length} expenses · <b style="color:var(--text)">${usd(sum(lst))}</b>`; }
-      $$('#histBody [data-edit]').forEach((el) => { el.onclick = (ev) => { if (ev.target.closest('[data-del]')) return; state.returnTo = tab; state.form = null; location.hash = 'edit/' + el.dataset.edit; }; });
-      $$('#histBody [data-del]').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); removeExpense(b.dataset.del); }; });
+      const lst = historyList();
+      $('#histBody').innerHTML = desk ? deskTable(lst, false, true) : phoneHistoryBody();
+      const c = $('#histCount'); if (c) c.innerHTML = `${plural(lst.length, 'expense', 'expenses')} · <b style="color:var(--text)">${usd(sum(lst))}</b>`;
+      bindEditLinks(tab);
     };
-    $('#histMonth').onchange = (e) => { const [y, m] = e.target.value.split('-').map(Number); h.y = y; h.m = m; render(); };
+    $('#histMonth').onchange = (e) => { if (e.target.value === 'all') { h.y = 'all'; } else { const [y, m] = e.target.value.split('-').map(Number); h.y = y; h.m = m; } render(); };
     $('#histBook').onchange = (e) => { h.book = e.target.value; h.cat = 'all'; render(); };
     $('#histCat').onchange = (e) => { h.cat = e.target.value; render(); };
   }
-  if (tab === 'house') { const b = $('#addHouse'); if (b) b.onclick = () => openAdd('house'); }
-  if (tab === 'settings') {
-    $$('[data-theme-choice]').forEach((b) => { b.onclick = () => { setTheme(b.dataset.themeChoice); render(); }; });
-    $('#signOut').onclick = () => { unsubs.forEach((u) => u()); unsubs = []; signOut(auth); };
+  if (tab === 'house') {
+    $('#addHouse').onclick = () => openAdd('house');
+    $$('[data-hrange]').forEach((b) => { b.onclick = () => { state.houseRange = b.dataset.hrange; render(); }; });
+    $('#seeHouse').onclick = () => { state.hist = { ...state.hist, book: 'house', cat: 'all', y: 'all', q: '' }; };
+    $('#goImport').onclick = () => { state.imp.book = 'house'; state.impBack = 'house'; };
   }
+  if (tab === 'subs') {
+    $('#addSub').onclick = () => { state.subForm = null; location.hash = 'sub'; };
+    $$('[data-sub]').forEach((el) => { el.onclick = () => { state.subForm = null; location.hash = 'sub/' + el.dataset.sub; }; });
+  }
+  if (tab === 'settings') bindSettings();
 }
 
 window.addEventListener('hashchange', () => {
   const r = currentRoute();
   if (r.name !== 'add' && r.name !== 'edit') state.form = null;
+  if (r.name !== 'sub' && r.name !== 'subedit') state.subForm = null;
   if (state.user) render();
 });
 deskMQ.addEventListener('change', () => { if (state.user) render(); });
 
 onAuthStateChanged(auth, (u) => {
   state.user = u;
-  if (!u) { unsubs.forEach((x) => x()); unsubs = []; state.expenses = []; state.loaded = false; renderLogin(); return; }
+  if (!u) { unsubs.forEach((x) => x()); unsubs = []; state.expenses = []; state.subs = []; state.loaded = false; state.subsLoaded = false; renderLogin(); return; }
   render();
   listen();
   loadUser().then(render);
