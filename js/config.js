@@ -5,10 +5,10 @@
 //  by the login and the Firestore security rules.
 // ============================================================
 export const firebaseConfig = {
-  apiKey: "PASTE_HERE",
-  authDomain: "PASTE_HERE",
-  projectId: "PASTE_HERE",
-  storageBucket: "PASTE_HERE",
-  messagingSenderId: "PASTE_HERE",
-  appId: "PASTE_HERE"
+  apiKey: "AIzaSyA1QjWHbwnboJQWejOrLAYwDyDdxLOXn2c",
+  authDomain: "personal-expense-app-c64f7.firebaseapp.com",
+  projectId: "personal-expense-app-c64f7",
+  storageBucket: "personal-expense-app-c64f7.firebasestorage.app",
+  messagingSenderId: "963022216565",
+  appId: "1:963022216565:web:b11ab893ea7f2b8dc6073c"
 };
