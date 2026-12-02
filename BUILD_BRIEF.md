@@ -45,6 +45,9 @@ Bottom tab bar: **Home · History · House · Subscriptions · Settings**
 7. **Add / edit subscription**: name; amount + currency; Monthly / Yearly; next billing date; book; category; "Remind me 1 day before" toggle; Save. Allow pause/cancel (keep history, stop new renewals).
 8. **Settings**: theme; main currency (USD); riel rate (default 4,100); monthly budget; manage categories per book (add / rename / hide); import; export to Excel (all books or one book).
 
+## 4b. Desktop layout (office PC, 1024px and wider)
+Side menu instead of the bottom tabs; Home shows stat cards, a Recent expenses table, Quick add (Enter to save) and By category; History is a table grouped by day with hover edit/delete. Press **N** to add an expense. Mockups: DeskHome and DeskHistory on the design canvas.
+
 ## 5. Data model (Firestore)
 All data lives under `users/{uid}/…`.
 
