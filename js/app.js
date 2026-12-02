@@ -172,6 +172,7 @@ function saveSettings(patch) {
 function listen() {
   unsubs.forEach((u) => u()); unsubs = [];
   let seeded = false;
+  let addedSubsCat = false;
   unsubs.push(onSnapshot(query(userCol('categories'), orderBy('order')), (snap) => {
     if (snap.empty && !snap.metadata.fromCache && !seeded) {
       seeded = true;
@@ -179,6 +180,11 @@ function listen() {
       DEFAULT_CATEGORIES.forEach((c) => { const { id, ...data } = c; b.set(doc(userCol('categories'), id), { ...data, hidden: false }); });
       b.commit().catch((e) => toast('Could not create categories: ' + (e.code || e.message)));
       return;
+    }
+    if (!snap.empty && !snap.metadata.fromCache && !snap.docs.some((d) => d.id === 'p-subs') && !addedSubsCat) {
+      addedSubsCat = true;
+      const { id, ...data } = DEFAULT_CATEGORIES.find((c) => c.id === 'p-subs');
+      setDoc(doc(userCol('categories'), id), { ...data, hidden: false }).catch(() => {});
     }
     state.cats = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     if (!state.cats.length) state.cats = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
@@ -329,7 +335,7 @@ function newSubForm(id = null) {
     const s = state.subs.find((x) => x.id === id);
     if (s) return { id, name: s.name, amountStr: String(s.amount), currency: s.currency || 'USD', cycle: s.cycle || 'monthly', date: ymd(s.next), book: s.book || 'personal', categoryId: s.categoryId, remind: s.remind !== false, status: s.status || 'active' };
   }
-  const bills = catsFor('personal').find((c) => c.id === 'p-bills') || catsFor('personal')[0] || {};
+  const bills = catsFor('personal').find((c) => c.id === 'p-subs') || catsFor('personal').find((c) => c.id === 'p-bills') || catsFor('personal')[0] || {};
   const d = new Date(); d.setMonth(d.getMonth() + 1);
   return { id: null, name: '', amountStr: '', currency: 'USD', cycle: 'monthly', date: ymd(d), book: 'personal', categoryId: bills.id, remind: true, status: 'active' };
 }
@@ -818,7 +824,7 @@ function subsScreen(desk) {
 function subFormScreen() {
   const f = state.subForm;
   const cats = catsFor(f.book);
-  if (!cats.some((c) => c.id === f.categoryId)) f.categoryId = (cats.find((c) => /bill/i.test(c.name)) || cats[0] || {}).id;
+  if (!cats.some((c) => c.id === f.categoryId)) f.categoryId = (cats.find((c) => /subscri/i.test(c.name)) || cats.find((c) => /bill/i.test(c.name)) || cats[0] || {}).id;
   const seg = (attr, val, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-${attr}="${v}" aria-pressed="${val === v}">${l}</button>`).join('')}</div>`;
   return `<div class="add">
     <div class="add-head">

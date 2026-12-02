@@ -32,6 +32,7 @@ export const ICONS = {
   repair: '<path d="M14.5 6.5a4 4 0 0 0-5.6 5L3 17.4 6.6 21l5.9-5.9a4 4 0 0 0 5-5.6l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   utilities: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
   supplies: '<path d="M4 9h16l-2 11H6zM8 9l4-6 4 6"/>',
+  subs: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/>',
   caretaker: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'
 };
 
@@ -50,6 +51,7 @@ export const DEFAULT_CATEGORIES = [
   { id: 'p-shopping', book: 'personal', name: 'Shopping', color: 'pink', icon: 'shopping', order: 5 },
   { id: 'p-family', book: 'personal', name: 'Family', color: 'rose', icon: 'family', order: 6 },
   { id: 'p-health', book: 'personal', name: 'Health', color: 'green', icon: 'health', order: 7 },
+  { id: 'p-subs', book: 'personal', name: 'Subscriptions', color: 'violet', icon: 'subs', order: 7.5 },
   { id: 'p-other', book: 'personal', name: 'Other', color: 'gray', icon: 'other', order: 8 },
   { id: 'h-build', book: 'house', name: 'Build & renovation', color: 'indigo', icon: 'build', order: 1 },
   { id: 'h-repair', book: 'house', name: 'Repairs & maintenance', color: 'amber', icon: 'repair', order: 2 },
