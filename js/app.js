@@ -141,7 +141,7 @@ const state = {
   lastCat: { personal: null, house: null, business: null },
   bizRange: 'all', projTab: 'house',
   imp: { book: 'house', parsed: null, fileName: '', fallbackCat: null, busy: false, progress: '' },
-  catBook: 'personal', newCat: null,
+  catBook: 'personal', newCat: null, editCat: null,
   returnTo: 'home'
 };
 let unsubs = [];
@@ -226,7 +226,7 @@ function listen() {
 // =====================================================================
 // Data helpers
 // =====================================================================
-const catsFor = (book, includeHidden = false) => state.cats.filter((c) => c.book === book && (includeHidden || !c.hidden));
+const catsFor = (book, includeHidden = false) => state.cats.filter((c) => c.book === book && !c.deleted && (includeHidden || !c.hidden));
 const cat = (id) => state.catById[id] || { name: 'Other', color: 'gray', icon: 'other' };
 const inMonth = (book, y, m) => state.expenses.filter((e) => e.book === book && sameMonth(e.date, y, m));
 const sum = (list) => list.reduce((s, e) => s + (e.type === 'income' ? 0 : (Number(e.amountUSD) || 0)), 0);
@@ -621,7 +621,7 @@ function groupByDay(list) {
 }
 function historyFilters() {
   const h = state.hist;
-  const books = h.book === 'all' ? state.cats : catsFor(h.book, true);
+  const books = h.book === 'all' ? state.cats.filter((c) => !c.deleted) : catsFor(h.book, true);
   const catOpts = ['<option value="all">All categories</option>'].concat(books.map((c) =>
     `<option value="${c.id}" ${h.cat === c.id ? 'selected' : ''}>${esc(c.name)}${h.book === 'all' && c.book !== 'personal' ? ` (${bookLabel(c.book)})` : ''}</option>`)).join('');
   const seen = new Set();
@@ -1136,7 +1136,7 @@ function bindSettings() {
   };
   num($('#setRate'), 'rielRate', 1000, 10000);
   num($('#setBudget'), 'monthlyBudget', 0, 1000000);
-  $$('[data-catbook]').forEach((a) => { a.onclick = () => { state.catBook = a.dataset.catbook; state.newCat = null; }; });
+  $$('[data-catbook]').forEach((a) => { a.onclick = () => { state.catBook = a.dataset.catbook; state.newCat = null; state.editCat = null; }; });
   $('#setImport').onclick = () => { state.impBack = 'settings'; };
   $('#expBtn').onclick = async () => {
     try { const n = await exportExpenses(state.expenses, (id) => cat(id).name, $('#expBook').value); toast(`Exported ${plural(n, 'expense', 'expenses')}`); }
@@ -1150,23 +1150,55 @@ function categoriesScreen() {
   const book = state.catBook;
   const list = catsFor(book, true);
   const dark = isDark();
+  const ed = state.editCat;
   const rows = list.map((c) => {
     const col = catColor(c.color, dark);
-    return `<div class="cat-edit ${c.hidden ? 'is-hidden' : ''}">
+    return `<div class="cat-edit ${c.hidden ? 'is-hidden' : ''} ${ed && ed.id === c.id ? 'editing' : ''}">
       <span class="tile" style="width:36px;height:36px;border-radius:11px;background:${col.tint}">${catIcon(c.icon, col.fg, 18)}</span>
-      <input class="inline-input left" data-rename="${c.id}" value="${esc(c.name)}" aria-label="Category name" maxlength="30">
+      <button type="button" class="cat-name" data-editcat="${c.id}">${esc(c.name)}${c.kind === 'income' ? ' <span class="muted">· money in</span>' : ''}${c.hidden ? ' <span class="muted">· hidden</span>' : ''}</button>
+      <button type="button" class="mini show" data-editcat="${c.id}" aria-label="Edit ${esc(c.name)}">${icon('edit', 'currentColor', 15)}</button>
       <button type="button" class="mini show" data-hide="${c.id}" aria-label="${c.hidden ? 'Show category' : 'Hide category'}" title="${c.hidden ? 'Hidden. Click to show' : 'Hide'}">${icon(c.hidden ? 'eyeoff' : 'eye', 'currentColor', 16)}</button>
     </div>`;
   }).join('');
-  const n = state.newCat;
-  const addForm = n ? `<div class="card">
-      <div class="card-title">New ${bookLabel(book)} category</div>
-      <label class="field"><span>Name</span><input id="ncName" value="${esc(n.name)}" maxlength="30" placeholder="e.g. Gym"></label>
+
+  const picker = (n) => `
       <div class="field"><span>Colour</span><div class="swatches">${Object.keys(COLORS).map((k) => `<button type="button" class="swatch ${n.color === k ? 'sel' : ''}" data-ncolor="${k}" style="background:${catColor(k, dark).fg}" aria-label="${k}" aria-pressed="${n.color === k}"></button>`).join('')}</div></div>
-      <div class="field"><span>Icon</span><div class="icon-pick">${Object.keys(ICONS).map((k) => `<button type="button" class="icon-btn ${n.icon === k ? 'sel' : ''}" data-nicon="${k}" aria-label="${k}" aria-pressed="${n.icon === k}">${catIcon(k, n.icon === k ? 'currentColor' : catColor(n.color, dark).fg, 20)}</button>`).join('')}</div></div>
+      <div class="field"><span>Icon</span><div class="icon-pick">${Object.keys(ICONS).map((k) => `<button type="button" class="icon-btn ${n.icon === k ? 'sel' : ''}" data-nicon="${k}" aria-label="${k}" aria-pressed="${n.icon === k}">${catIcon(k, n.icon === k ? 'currentColor' : catColor(n.color, dark).fg, 20)}</button>`).join('')}</div></div>`;
+
+  let form;
+  if (ed) {
+    const c = cat(ed.id);
+    const used = state.expenses.filter((e) => e.categoryId === ed.id).length;
+    const usedSubs = state.subs.filter((x) => x.categoryId === ed.id).length;
+    const targets = catsFor(book, true).filter((x) => x.id !== ed.id && (x.kind === 'income') === (c.kind === 'income'));
+    if (!ed.moveTo || !targets.some((x) => x.id === ed.moveTo)) ed.moveTo = (targets.find((x) => /other/i.test(x.name)) || targets[0] || {}).id;
+    const canDelete = c.kind !== 'income' && targets.length > 0;
+    const del = !canDelete
+      ? `<div class="muted">${c.kind === 'income' ? 'This one records money coming back, so it can be renamed but not deleted.' : 'Add another category first, then you can delete this one.'}</div>`
+      : ed.confirmDel
+        ? `<div class="warn bad">${used || usedSubs ? `${[used ? plural(used, 'expense', 'expenses') : '', usedSubs ? plural(usedSubs, 'subscription', 'subscriptions') : ''].filter(Boolean).join(' and ')} ${used + usedSubs === 1 ? 'uses' : 'use'} this category.
+            <label class="warn-pick">Move them to <select class="select" id="ecMove">${targets.map((x) => `<option value="${x.id}" ${x.id === ed.moveTo ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : 'No expenses use this category.'}
+            <div class="two"><button class="btn btn-plain" type="button" id="ecDelNo" style="height:44px">Keep it</button><button class="btn danger-btn" type="button" id="ecDelYes" style="height:44px">Delete category</button></div></div>`
+        : `<button class="link-btn danger-link" type="button" id="ecDel">${icon('trash', 'currentColor', 16)} Delete this category</button>`;
+    form = `<div class="card" id="catForm">
+      <div class="row"><div class="card-title">Edit category</div><span class="muted">${plural(used, 'expense', 'expenses')}</span></div>
+      <label class="field"><span>Name</span><input id="ncName" value="${esc(ed.name)}" maxlength="30"></label>
+      ${picker(ed)}
+      <div class="error" id="ncErr"></div>
+      <div class="two"><button class="btn btn-plain" type="button" id="ncCancel">Cancel</button><button class="btn" type="button" id="ncSave" style="height:48px">Save changes</button></div>
+      ${del}
+    </div>`;
+  } else if (state.newCat) {
+    const n = state.newCat;
+    form = `<div class="card" id="catForm">
+      <div class="card-title">New ${bookLabel(book)} category</div>
+      <label class="field"><span>Name</span><input id="ncName" value="${esc(n.name)}" maxlength="30" placeholder="e.g. Water storage"></label>
+      ${picker(n)}
       <div class="error" id="ncErr"></div>
       <div class="two"><button class="btn btn-plain" type="button" id="ncCancel">Cancel</button><button class="btn" type="button" id="ncSave" style="height:48px">Add category</button></div>
-    </div>` : `<button class="btn btn-plain" type="button" id="ncOpen">${icon('plus', 'currentColor', 18)}Add category</button>`;
+    </div>`;
+  } else form = `<button class="btn btn-plain" type="button" id="ncOpen">${icon('plus', 'currentColor', 18)}Add category</button>`;
+
   return `
     <div class="row" style="justify-content:flex-start;gap:12px">
       <a href="#settings" class="round-btn" aria-label="Back">${icon('left', 'currentColor', 18)}</a>
@@ -1176,42 +1208,67 @@ function categoriesScreen() {
       ${BOOKS.map(([v, l]) => `<button type="button" data-cbook="${v}" aria-pressed="${book === v}">${l}</button>`).join('')}
     </div>
     <div class="list">${rows}</div>
-    <div class="muted" style="padding:0 4px">Tap a name to rename it. Hidden categories disappear from the Add screen but keep their past expenses.</div>
-    ${addForm}`;
+    <div class="muted" style="padding:0 4px">Tap a category to change its name, colour or icon, or to delete it. Hidden categories disappear from the Add screen but keep their past expenses.</div>
+    ${form}`;
 }
 function bindCategories() {
-  $$('[data-cbook]').forEach((b) => { b.onclick = () => { state.catBook = b.dataset.cbook; state.newCat = null; render(); }; });
-  $$('[data-rename]').forEach((el) => {
-    el.onchange = () => {
-      const name = el.value.trim();
-      if (!name) { el.value = cat(el.dataset.rename).name; return; }
-      updateDoc(doc(userCol('categories'), el.dataset.rename), { name }).catch((e) => toast('Not saved: ' + (e.code || e.message)));
-      toast('Renamed');
-    };
-    el.onkeydown = (e) => { if (e.key === 'Enter') el.blur(); };
-  });
+  $$('[data-cbook]').forEach((b) => { b.onclick = () => { state.catBook = b.dataset.cbook; state.newCat = null; state.editCat = null; render(); }; });
+  $$('[data-editcat]').forEach((b) => { b.onclick = () => {
+    const c = cat(b.dataset.editcat);
+    state.newCat = null;
+    state.editCat = { id: b.dataset.editcat, name: c.name, color: c.color, icon: c.icon };
+    render();
+    const f = document.getElementById('catForm'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }; });
   $$('[data-hide]').forEach((b) => { b.onclick = () => {
     const c = cat(b.dataset.hide);
     if (!c.hidden && catsFor(c.book).length <= 1) { toast('Keep at least one category visible'); return; }
     updateDoc(doc(userCol('categories'), b.dataset.hide), { hidden: !c.hidden }).catch((e) => toast('Not saved: ' + (e.code || e.message)));
   }; });
-  const open = $('#ncOpen'); if (open) open.onclick = () => { state.newCat = { name: '', color: 'violet', icon: 'other' }; render(); setTimeout(() => $('#ncName') && $('#ncName').focus()); };
-  const n = state.newCat;
-  if (n) {
-    $('#ncName').oninput = (e) => { n.name = e.target.value; };
-    $$('[data-ncolor]').forEach((b) => { b.onclick = () => { n.color = b.dataset.ncolor; render(); }; });
-    $$('[data-nicon]').forEach((b) => { b.onclick = () => { n.icon = b.dataset.nicon; render(); }; });
-    $('#ncCancel').onclick = () => { state.newCat = null; render(); };
-    $('#ncSave').onclick = () => {
-      const name = n.name.trim();
-      if (!name) { $('#ncErr').textContent = 'Type a name.'; return; }
-      if (catsFor(state.catBook, true).some((c) => c.name.toLowerCase() === name.toLowerCase())) { $('#ncErr').textContent = 'That name already exists.'; return; }
+  const open = $('#ncOpen'); if (open) open.onclick = () => { state.editCat = null; state.newCat = { name: '', color: 'blue', icon: 'other' }; render(); setTimeout(() => { const n = $('#ncName'); if (n) { n.focus(); n.scrollIntoView({ block: 'center' }); } }); };
+  const n = state.editCat || state.newCat;
+  if (!n) return;
+  $('#ncName').oninput = (e) => { n.name = e.target.value; };
+  $$('[data-ncolor]').forEach((b) => { b.onclick = () => { n.color = b.dataset.ncolor; render(); }; });
+  $$('[data-nicon]').forEach((b) => { b.onclick = () => { n.icon = b.dataset.nicon; render(); }; });
+  $('#ncCancel').onclick = () => { state.newCat = null; state.editCat = null; render(); };
+  $('#ncSave').onclick = () => {
+    const name = n.name.trim();
+    if (!name) { $('#ncErr').textContent = 'Type a name.'; return; }
+    if (catsFor(state.catBook, true).some((c) => c.id !== n.id && c.name.toLowerCase() === name.toLowerCase())) { $('#ncErr').textContent = 'That name already exists.'; return; }
+    if (state.editCat) {
+      updateDoc(doc(userCol('categories'), n.id), { name, color: n.color, icon: n.icon }).catch((e) => toast('Not saved: ' + (e.code || e.message)));
+      toast('Category updated'); state.editCat = null;
+    } else {
       const order = Math.max(0, ...catsFor(state.catBook, true).map((c) => c.order || 0)) + 1;
       addDoc(userCol('categories'), { book: state.catBook, name, color: n.color, icon: n.icon, order, hidden: false })
         .catch((e) => toast('Not saved: ' + (e.code || e.message)));
-      toast('Category added'); state.newCat = null; render();
-    };
-  }
+      toast('Category added'); state.newCat = null;
+    }
+    render();
+  };
+  if (!state.editCat) return;
+  const ed = state.editCat;
+  const del = $('#ecDel'); if (del) del.onclick = () => { ed.confirmDel = true; render(); };
+  const no = $('#ecDelNo'); if (no) no.onclick = () => { ed.confirmDel = false; render(); };
+  const mv = $('#ecMove'); if (mv) mv.onchange = (e) => { ed.moveTo = e.target.value; };
+  const yes = $('#ecDelYes'); if (yes) yes.onclick = async () => {
+    yes.disabled = true;
+    try {
+      const exps = state.expenses.filter((e) => e.categoryId === ed.id);
+      const subsUsing = state.subs.filter((x) => x.categoryId === ed.id);
+      const refs = exps.map((e) => doc(userCol('expenses'), e.id)).concat(subsUsing.map((x) => doc(userCol('subscriptions'), x.id)));
+      for (let i = 0; i < refs.length; i += 400) {
+        const b = writeBatch(db);
+        refs.slice(i, i + 400).forEach((r) => b.update(r, { categoryId: ed.moveTo }));
+        await b.commit();
+      }
+      // Kept as a hidden "deleted" record so it is never re-created by an update
+      await updateDoc(doc(userCol('categories'), ed.id), { deleted: true, hidden: true });
+      toast(refs.length ? `Category deleted · ${plural(refs.length, 'item', 'items')} moved to ${cat(ed.moveTo).name}` : 'Category deleted');
+      state.editCat = null; render();
+    } catch (e) { toast('Not deleted: ' + (e.code || e.message)); yes.disabled = false; }
+  };
 }
 
 // =====================================================================

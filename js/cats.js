@@ -77,6 +77,7 @@ export const DEFAULT_CATEGORIES = [
   { id: 'h-caretaker', book: 'house', name: 'Caretaker / help', color: 'brown', icon: 'caretaker', order: 5 },
   { id: 'h-plants', book: 'house', name: 'Plants', color: 'green', icon: 'sprout', order: 5.5 },
   { id: 'h-livestock', book: 'house', name: 'Livestock', color: 'brown', icon: 'cow', order: 5.6 },
+  { id: 'h-water', book: 'house', name: 'Water storage', color: 'blue', icon: 'water', order: 5.7 },
   { id: 'h-other', book: 'house', name: 'Other', color: 'gray', icon: 'other', order: 6 },
   { id: 'b-profit', book: 'business', name: 'Profit share', color: 'green', icon: 'income', order: 1, kind: 'income' },
   { id: 'b-capital', book: 'business', name: 'Capital', color: 'indigo', icon: 'coins', order: 2 },

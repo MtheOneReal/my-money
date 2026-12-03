@@ -386,3 +386,9 @@ a.list-row { color: var(--text); font-weight: 400; }
 .btn.tall { height: 48px; }
 .seg.small button { padding: 0 10px; }
 .stat { flex: 1 1 190px; }
+
+/* Category editing */
+.cat-name { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--text); font-size: 15px; font-weight: 500; padding: 10px 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat-edit.editing { background: var(--green-tint); margin: 0 -16px; padding: 0 16px; }
+.danger-btn { background: var(--danger); color: #FFFFFF; }
+.danger-link { color: var(--danger); display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 8px 0; }
