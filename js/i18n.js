@@ -28,6 +28,15 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+
+  // Income, insights, trend, colours
+  'Money in': 'ប្រាក់ចូល', 'Money out': 'ប្រាក់ចេញ', 'Money in & out': 'ប្រាក់ចូល និងចេញ', 'Add income': 'បន្ថែមចំណូល', '+ Add income': '+ បន្ថែមចំណូល',
+  'Left this month': 'នៅសល់ខែនេះ', 'Spent more than came in': 'ចំណាយច្រើនជាងប្រាក់ចូល',
+  'See money in, money out and what\'s left each month.': 'មើលប្រាក់ចូល ប្រាក់ចេញ និងប្រាក់នៅសល់ប្រចាំខែ។',
+  'Money in includes salary, bonus, other income and business profit share.': 'ប្រាក់ចូលរួមមាន ប្រាក់ខែ ប្រាក់រង្វាន់ ចំណូលផ្សេងៗ និងចំណែកប្រាក់ចំណេញពីអាជីវកម្ម។',
+  'Salary': 'ប្រាក់ខែ', 'Bonus': 'ប្រាក់រង្វាន់', 'Other income': 'ចំណូលផ្សេងៗ', 'Save money in': 'រក្សាទុកប្រាក់ចូល', 'Money in saved': 'បានរក្សាទុកប្រាក់ចូល',
+  'Last 6 months': '6 ខែចុងក្រោយ', 'Out': 'ចេញ', 'In': 'ចូល', 'Custom colour': 'ពណ៌ផ្ទាល់ខ្លួន',
+  'House colour on Home charts': 'ពណ៌ផ្ទះលើក្រាហ្វទំព័រដើម', 'Business colour on Home charts': 'ពណ៌អាជីវកម្មលើក្រាហ្វទំព័រដើម',
   // Navigation
   'Home': 'ទំព័រដើម', 'History': 'ប្រវត្តិ', 'House': 'ផ្ទះ', 'Business': 'អាជីវកម្ម', 'Projects': 'គម្រោង',
   'Subscriptions': 'ការជាវ', 'Settings': 'ការកំណត់', 'My Expenses': 'ចំណាយរបស់ខ្ញុំ', 'Add expense': 'បន្ថែមចំណាយ',
@@ -164,6 +173,12 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^Money in · (.+)$/, (m) => `ប្រាក់ចូល · ${tr(m[1])}`],
+  [/^Same as (this time last month|last month)$/, (m) => m[1] === 'last month' ? 'ដូចខែមុន' : 'ដូចពេលនេះខែមុន'],
+  [/^(\d+%) (more|less) than (this time last month|last month)$/, (m) => `${m[2] === 'more' ? 'ច្រើនជាង' : 'តិចជាង'}${m[3] === 'last month' ? 'ខែមុន' : 'ពេលនេះខែមុន'} ${m[1]}`],
+  [/^(more|less) than (this time last month|last month)$/, (m) => `${m[1] === 'more' ? 'ច្រើនជាង' : 'តិចជាង'}${m[2] === 'last month' ? 'ខែមុន' : 'ពេលនេះខែមុន'}`],
+  [/^On pace for$/, () => 'តាមល្បឿននេះ នឹងដល់'],
+  [/^by month end( · over budget)?$/, (m) => `នៅចុងខែ${m[1] ? ' · លើសថវិកា' : ''}`],
   [/^(.+) left$/, (m) => `នៅសល់ ${m[1]}`],
   [/^(.+) over$/, (m) => `លើស ${m[1]}`],
   [/^(\d+)% of (.+) budget( \(business not counted\))?$/, (m) => `${m[1]}% នៃថវិកា ${m[2]}${m[3] ? ' (មិនរាប់អាជីវកម្ម)' : ''}`],

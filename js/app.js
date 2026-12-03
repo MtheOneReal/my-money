@@ -1,5 +1,5 @@
 import { firebaseConfig } from './config.js';
-import { DEFAULT_CATEGORIES, COLORS, ICONS, BOOKS, bookLabel, catColor, catIcon } from './cats.js';
+import { DEFAULT_CATEGORIES, COLORS, ICONS, BOOKS, bookLabel, catColor, catIcon, isHex } from './cats.js';
 import { downloadTemplate, parseFile, exportExpenses } from './io.js';
 import { tr, translateDOM, getLang, setLang, fmtDay, fmtDayShort, fmtMonth, fmtMonthShort } from './i18n.js';
 import {
@@ -103,6 +103,10 @@ function icon(name, color = 'currentColor', size = 22) {
     house: '<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5"/>',
     subs: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/>',
     card: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
+    up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+    equal: '<path d="M5 9h14M5 15h14"/>',
+    pace: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-5"/>',
     barchart: '<path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/>',
     donut: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 4v4.5M19.5 15l-4.2-1.5"/>',
     business: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
@@ -261,7 +265,9 @@ const isIncomeCat = (id) => cat(id).kind === 'income';
 const rate = () => Number(state.settings.rielRate) || 4100;
 const toUSD = (amount, currency) => currency === 'KHR' ? Math.round((Number(amount) / rate()) * 100) / 100 : Number(amount);
 
-const SLICES = { __house: { name: 'House', color: 'slate', icon: 'build' }, __business: { name: 'Business', color: 'fuchsia', icon: 'coins' } };
+const BOOK_COLOR_DEFAULT = { house: 'slate', business: 'fuchsia' };
+const bookColor = (b) => ((state.settings.bookColors || {})[b]) || BOOK_COLOR_DEFAULT[b];
+const SLICES = { get __house() { return { name: 'House', color: bookColor('house'), icon: 'build' }; }, get __business() { return { name: 'Business', color: bookColor('business'), icon: 'coins' }; } };
 function byCategory(list, groupHouse = false) {
   const map = {};
   list.forEach((e) => {
@@ -287,7 +293,7 @@ function saveExpense(f) {
     ? updateDoc(doc(userCol('expenses'), f.id), data)
     : addDoc(userCol('expenses'), { ...data, source: 'manual', createdAt: serverTimestamp() });
   p.catch((e) => toast('Not saved: ' + (e.code || e.message)));
-  toast(f.id ? 'Updated' : isIncomeCat(f.categoryId) ? 'Profit share saved' : 'Expense saved');
+  toast(f.id ? 'Updated' : isIncomeCat(f.categoryId) ? 'Money in saved' : 'Expense saved');
 }
 
 function removeExpense(id) {
@@ -626,6 +632,62 @@ function nextRenewalLine() {
 // =====================================================================
 // Home
 // =====================================================================
+const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
+const isThisMonth = (y, m) => y === now.getFullYear() && m === now.getMonth();
+// Compare with last month: same day for the current month, whole month for past months
+function compareLine(y, m, total) {
+  const p = new Date(y, m - 1, 1), py = p.getFullYear(), pm = p.getMonth();
+  const cur = isThisMonth(y, m);
+  const day = Math.min(new Date().getDate(), daysInMonth(py, pm));
+  const prev = sum(allInMonth(py, pm).filter((e) => !cur || e.date.getDate() <= day));
+  if (!prev) return '';
+  const pct = Math.round((total - prev) / prev * 100);
+  if (pct === 0) return `<div class="insight">${icon('equal', 'currentColor', 15)}<span>Same as ${cur ? 'this time last month' : 'last month'}</span></div>`;
+  const up = pct > 0;
+  return `<div class="insight ${up ? 'bad' : 'good'}">${icon(up ? 'up' : 'down', 'currentColor', 15)}<span><b>${Math.abs(pct)}%</b> ${up ? 'more' : 'less'} than ${cur ? 'this time last month' : 'last month'}</span><span class="grow"></span><span class="muted">${usd(prev)}</span></div>`;
+}
+// Where the month is heading (living costs, like the budget)
+function paceLine(y, m, living) {
+  if (!isThisMonth(y, m)) return '';
+  const d = new Date().getDate();
+  if (d < 7 || !living) return ''; // too early in the month to guess
+  const proj = living / d * daysInMonth(y, m);
+  const budget = Number(state.settings.monthlyBudget) || 0;
+  const over = budget && proj > budget;
+  return `<div class="insight ${over ? 'bad' : ''}">${icon('pace', 'currentColor', 15)}<span>On pace for <b>${usd0(proj)}</b> by month end${over ? ' · over budget' : ''}</span></div>`;
+}
+function cashflowCard(list, y, m) {
+  const inc = received(list), out = sum(list), left = inc - out;
+  const everIncome = state.expenses.some((e) => e.type === 'income');
+  if (!inc && !everIncome) return `<div class="card cash-cta"><div class="grow"><div class="card-title">Add your income</div><div class="muted">See money in, money out and what's left each month.</div></div><button class="btn small-btn inline" type="button" id="addIncome">${icon('plus', '#0A0A0A', 16)}Add income</button></div>`;
+  const maxv = Math.max(inc, out) || 1;
+  return `<div class="card cash">
+    <div class="row"><div class="card-title">Money in & out</div><button class="link-btn" type="button" id="addIncome" style="padding:0">+ Add income</button></div>
+    <div class="cash-rows">
+      <div class="cash-row"><span class="cash-lbl">${icon('down', 'currentColor', 15)}Money in</span><span class="cash-bar"><span style="width:${inc / maxv * 100}%;background:var(--green)"></span></span><b class="amt-in">${usd(inc)}</b></div>
+      <div class="cash-row"><span class="cash-lbl">${icon('up', 'currentColor', 15)}Money out</span><span class="cash-bar"><span style="width:${out / maxv * 100}%;background:#FF7A2F"></span></span><b>${usd(out)}</b></div>
+    </div>
+    <div class="cash-left ${left >= 0 ? 'pos' : 'neg'}"><span>${left >= 0 ? 'Left this month' : 'Spent more than came in'}</span><b>${left >= 0 ? '' : '−'}${usd(Math.abs(left))}</b></div>
+    <div class="muted" style="font-size:12px">Money in includes salary, bonus, other income and business profit share.</div>
+  </div>`;
+}
+function trendCard(y, m) {
+  const months = [];
+  for (let i = 5; i >= 0; i--) { const d = new Date(y, m - i, 1); const l = allInMonth(d.getFullYear(), d.getMonth()); months.push({ y: d.getFullYear(), m: d.getMonth(), out: sum(l), inc: received(l) }); }
+  if (!months.some((x) => x.out || x.inc)) return '';
+  const max = Math.max(...months.map((x) => Math.max(x.out, x.inc))) || 1;
+  const hasInc = months.some((x) => x.inc);
+  return `<div class="card trend">
+    <div class="row"><div class="card-title">Last 6 months</div>
+      <div class="trend-key"><span><i style="background:#FF7A2F"></i>Out</span>${hasInc ? '<span><i style="background:var(--green)"></i>In</span>' : ''}</div></div>
+    <div class="trend-row">${months.map((x) => `<button type="button" class="trend-col ${x.y === y && x.m === m ? 'cur' : ''}" data-goto="${x.y}-${x.m}" aria-label="${monthLabel(x.y, x.m)}">
+      <span class="trend-val">${x.out >= 1000 ? usd0(x.out) : usd(x.out).replace(/\.\d\d$/, '')}</span>
+      <span class="trend-bars"><span class="tb out" style="height:${Math.max(3, x.out / max * 100)}%"></span>${hasInc ? `<span class="tb in" style="height:${Math.max(x.inc ? 3 : 0, x.inc / max * 100)}%"></span>` : ''}</span>
+      <span class="trend-lbl">${monthLabel(x.y, x.m).split(' ')[0].slice(0, 3)}</span>
+    </button>`).join('')}</div>
+  </div>`;
+}
+
 function phoneHome() {
   const { y, m } = state.month;
   const list = allInMonth(y, m);
@@ -645,10 +707,14 @@ function phoneHome() {
       ${houseT || bizT ? `<div class="muted">Personal ${usd(total - houseT - bizT)}${houseT ? ` · House ${usd(houseT)}` : ''}${bizT ? ` · Business ${usd(bizT)}` : ''}</div>` : ''}
       ${budget ? `<div class="bar"><span style="width:${pct}%"></span></div>
       <div class="row muted"><span>${Math.round(living / budget * 100)}% of ${usd(budget)} budget${bizT ? ' (business not counted)' : ''}</span><span style="color:var(--text);font-weight:600">${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}</span></div>` : ''}
+      ${compareLine(y, m, total)}
+      ${paceLine(y, m, living)}
       ${cardLine(list)}
       ${nextRenewalLine()}
     </div>
+    ${cashflowCard(list, y, m)}
     <div class="card cat-card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Total spent', period: { y, m } })}</div>
+    ${trendCard(y, m)}
     <div class="section">
       <div class="section-head"><span class="card-title">Recent</span><a href="#history">See all</a></div>
       ${recent.length ? `<div class="list">${recent.map((x) => expenseRow(x)).join('')}</div>` : `<div class="card empty">${state.loaded ? 'No expenses yet. Tap <b>+</b> to add your first one.' : 'Loading…'}</div>`}
@@ -669,7 +735,7 @@ function deskQuickAdd() {
       <select class="select" id="qCur" aria-label="Currency"><option value="USD" ${f.currency === 'USD' ? 'selected' : ''}>USD</option><option value="KHR" ${f.currency === 'KHR' ? 'selected' : ''}>Riel</option></select>
     </div>
     <div class="q-row">
-      <select class="select q-grow" id="qCat" aria-label="Category">${cats.map((c) => `<option value="${c.id}" ${c.id === f.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <select class="select q-grow" id="qCat" aria-label="Category">${cats.filter((c) => c.kind !== 'income').map((c) => `<option value="${c.id}" ${c.id === f.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}${cats.some((c) => c.kind === 'income') ? `<optgroup label="Money in">${cats.filter((c) => c.kind === 'income').map((c) => `<option value="${c.id}" ${c.id === f.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>` : ''}</select>
       <input type="date" class="input" id="qDate" value="${f.date}" max="${todayYmd()}" aria-label="Date">
     </div>
     <div class="q-row">
@@ -738,7 +804,7 @@ function deskHome() {
     <div class="desk-head">${monthSwitcher('home')}<div class="muted">All books · USD · ${Number(rate()).toLocaleString('en-US')} ៛ = $1</div></div>
     <div class="stats">
       <div class="card stat"><div class="label">Spent this month</div><div class="stat-num">${usd(total)}</div>
-        ${budget ? `<div class="bar"><span style="width:${Math.min(100, living / budget * 100)}%"></span></div><div class="muted">${Math.round(living / budget * 100)}% of ${usd(budget)} budget · ${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}${sum(biz) ? ' · business not counted' : ''}</div>` : ''}</div>
+        ${budget ? `<div class="bar"><span style="width:${Math.min(100, living / budget * 100)}%"></span></div><div class="muted">${Math.round(living / budget * 100)}% of ${usd(budget)} budget · ${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}${sum(biz) ? ' · business not counted' : ''}</div>` : ''}${compareLine(y, m, total)}${paceLine(y, m, living)}</div>
       <div class="card stat"><div class="label">In riel</div><div class="stat-num">${riel(total * rate())}</div><div class="muted">${plural(list.length, 'expense', 'expenses')} this month</div>${cardLine(list)}</div>
       <a class="card stat link-card" href="#subs"><div class="label">Subscriptions</div><div class="stat-num">${usd(subsM)}<span class="per"> /month</span></div><div class="muted">${nextSub ? `${esc(nextSub.name)} renews ${inDays(daysUntil(nextSub.next))}` : 'None added yet'}</div></a>
       <a class="card stat link-card" href="#house"><div class="label">House this month · included</div><div class="stat-num">${usd(sum(house))}</div><div class="muted">All time ${usd(sum(houseAll))}</div></a>
@@ -749,7 +815,7 @@ function deskHome() {
         <div class="card cat-card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Total spent', period: { y, m } })}</div>
         <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
       </div>
-      <div class="side-col">${deskQuickAdd()}</div>
+      <div class="side-col">${deskQuickAdd()}${cashflowCard(list, y, m)}${trendCard(y, m)}</div>
     </div>`;
 }
 
@@ -1146,11 +1212,14 @@ function addScreen() {
   if (!cats.some((c) => c.id === f.categoryId) && !hiddenCurrent) f.categoryId = state.lastCat[f.book] || (cats.find((c) => c.kind !== 'income') || cats[0] || {}).id;
   const shown = hiddenCurrent ? cats.concat([state.catById[f.categoryId]]) : cats;
   const dark = isDark();
-  const catBtns = shown.map((c) => {
+  const btn = (c) => {
     const col = catColor(c.color, dark);
     const sel = c.id === f.categoryId;
     return `<button type="button" class="cat-btn ${sel ? 'sel' : ''}" data-cat="${c.id}" aria-pressed="${sel}">${catIcon(c.icon, sel ? 'currentColor' : col.ink, 22)}<span>${esc(c.name)}</span></button>`;
-  }).join('');
+  };
+  const outCats = shown.filter((c) => c.kind !== 'income'), inCats = shown.filter((c) => c.kind === 'income');
+  const catBtns = outCats.map(btn).join('');
+  const inBtns = inCats.length ? `<div class="in-head">Money in</div><div class="cat-grid-btns">${inCats.map(btn).join('')}</div>` : '';
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) =>
     k === 'del' ? `<button type="button" class="key" data-key="del" aria-label="Delete digit">${icon('back', 'currentColor', 24)}</button>`
       : `<button type="button" class="key" data-key="${k}">${k}</button>`).join('');
@@ -1164,7 +1233,7 @@ function addScreen() {
       ${f.id ? `<button type="button" class="round-btn danger" id="delBtn" aria-label="Delete expense">${icon('trash', 'currentColor', 18)}</button>` : '<span style="width:44px"></span>'}
     </div>
     <div class="amount-box">
-      ${isIncomeCat(f.categoryId) ? '<div class="in-label">Money in · profit share</div>' : ''}
+      ${isIncomeCat(f.categoryId) ? `<div class="in-label">Money in · ${esc(cat(f.categoryId).name)}</div>` : ''}
       <div class="add-amount ${isIncomeCat(f.categoryId) ? 'amt-in' : ''}" id="amt">${fmtAmountStr(f.amountStr, f.currency)}</div>
       <div class="seg small" role="group" aria-label="Currency">
         <button type="button" data-cur="USD" aria-pressed="${f.currency === 'USD'}">USD $</button>
@@ -1172,6 +1241,7 @@ function addScreen() {
       </div>
     </div>
     <div class="cat-grid-btns">${catBtns}</div>
+    ${inBtns}
     ${isIncomeCat(f.categoryId) ? '' : `<div class="pay-row"><span class="pay-lbl">Paid with</span><div class="seg small" role="group" aria-label="Paid with">${PAY.map(([v, l]) => `<button type="button" data-pay="${v}" aria-pressed="${(f.paidWith || 'cash') === v}">${l}</button>`).join('')}</div></div>`}
     <div class="note-row">
       <label class="note"><span class="sr">Note</span><input id="note" placeholder="Add a note (optional)" value="${esc(f.note)}" maxlength="80"></label>
@@ -1179,7 +1249,7 @@ function addScreen() {
     </div>
     <div class="keypad">${keys}</div>
     <div class="error" id="addErr" role="alert"></div>
-    <button class="btn" type="button" id="saveBtn">${f.id ? 'Save changes' : isIncomeCat(f.categoryId) ? 'Save profit share' : 'Save expense'}</button>
+    <button class="btn" type="button" id="saveBtn">${f.id ? 'Save changes' : isIncomeCat(f.categoryId) ? 'Save money in' : 'Save expense'}</button>
   </div>`;
 }
 function bindAdd() {
@@ -1317,6 +1387,13 @@ function bindSettings() {
   const ib = $('#installBtn'); if (ib) ib.onclick = async () => { installPrompt.prompt(); try { await installPrompt.userChoice; } catch (e) {} installPrompt = null; render(); };
 }
 
+// Colour choices: the ready-made colours plus a custom one (any colour)
+function swatchRow(current, attr, customAttr) {
+  const dark = isDark();
+  const custom = isHex(current);
+  return `<div class="swatches">${Object.keys(COLORS).map((k) => `<button type="button" class="swatch ${current === k ? 'sel' : ''}" data-${attr}="${k}" style="background:${catColor(k, dark).fg}" aria-label="${k}" aria-pressed="${current === k}"></button>`).join('')}
+    <label class="swatch custom ${custom ? 'sel' : ''}" title="Custom colour" style="${custom ? `background:${current}` : ''}">${custom ? '' : icon('plus', '#FFFFFF', 14)}<input type="color" data-${customAttr} value="${custom ? current : catColor(current, false).fg}" aria-label="Custom colour"></label></div>`;
+}
 function categoriesScreen() {
   const book = state.catBook;
   const list = catsFor(book, true);
@@ -1333,7 +1410,7 @@ function categoriesScreen() {
   }).join('');
 
   const picker = (n) => `
-      <div class="field"><span>Colour</span><div class="swatches">${Object.keys(COLORS).map((k) => `<button type="button" class="swatch ${n.color === k ? 'sel' : ''}" data-ncolor="${k}" style="background:${catColor(k, dark).fg}" aria-label="${k}" aria-pressed="${n.color === k}"></button>`).join('')}</div></div>
+      <div class="field"><span>Colour</span>${swatchRow(n.color, 'ncolor', 'ncustom')}</div>
       <div class="field"><span>Icon</span><div class="icon-pick">${Object.keys(ICONS).map((k) => `<button type="button" class="icon-btn ${n.icon === k ? 'sel' : ''}" data-nicon="${k}" aria-label="${k}" aria-pressed="${n.icon === k}">${catIcon(k, n.icon === k ? 'currentColor' : catColor(n.color, dark).ink, 20)}</button>`).join('')}</div></div>`;
 
   let form;
@@ -1378,6 +1455,7 @@ function categoriesScreen() {
     <div class="seg" role="group" aria-label="Book">
       ${BOOKS.map(([v, l]) => `<button type="button" data-cbook="${v}" aria-pressed="${book === v}">${l}</button>`).join('')}
     </div>
+    ${book !== 'personal' ? `<div class="card book-color"><div class="row"><div class="card-title">${bookLabel(book)} colour on Home charts</div><span class="swatch big" style="background:${catColor(bookColor(book), dark).fg}"></span></div>${swatchRow(bookColor(book), 'bcolor', 'bcustom')}</div>` : ''}
     <div class="list">${rows}</div>
     <div class="muted" style="padding:0 4px">Tap a category to change its name, colour or icon, or to delete it. Hidden categories disappear from the Add screen but keep their past expenses.</div>
     ${form}`;
@@ -1391,6 +1469,9 @@ function bindCategories() {
     render();
     const f = document.getElementById('catForm'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }; });
+  const setBook = (v) => { saveSettings({ bookColors: { ...(state.settings.bookColors || {}), [state.catBook]: v } }); render(); };
+  $$('[data-bcolor]').forEach((b) => { b.onclick = () => setBook(b.dataset.bcolor); });
+  $$('[data-bcustom]').forEach((inp) => { inp.onchange = () => setBook(inp.value); });
   $$('[data-hide]').forEach((b) => { b.onclick = () => {
     const c = cat(b.dataset.hide);
     if (!c.hidden && catsFor(c.book).length <= 1) { toast('Keep at least one category visible'); return; }
@@ -1401,6 +1482,10 @@ function bindCategories() {
   if (!n) return;
   $('#ncName').oninput = (e) => { n.name = e.target.value; };
   $$('[data-ncolor]').forEach((b) => { b.onclick = () => { n.color = b.dataset.ncolor; render(); }; });
+  $$('[data-ncustom]').forEach((inp) => {
+    inp.oninput = () => { inp.parentElement.style.background = inp.value; };
+    inp.onchange = () => { n.color = inp.value; render(); };
+  });
   $$('[data-nicon]').forEach((b) => { b.onclick = () => { n.icon = b.dataset.nicon; render(); }; });
   $('#ncCancel').onclick = () => { state.newCat = null; state.editCat = null; render(); };
   $('#ncSave').onclick = () => {
@@ -1543,6 +1628,8 @@ function bind(r, tab, desk) {
   $$('[data-month]').forEach((b) => { b.onclick = () => { shiftMonth(state.month, Number(b.dataset.month.split(':')[1])); render(); }; });
   bindEditLinks(tab);
   bindCharts();
+  const ai = $('#addIncome'); if (ai) ai.onclick = () => openAdd('personal', (catsFor('personal').find((c) => c.kind === 'income') || {}).id);
+  $$('[data-goto]').forEach((b) => { b.onclick = () => { const [yy, mm] = b.dataset.goto.split('-').map(Number); state.month = { y: yy, m: mm }; render(); window.scrollTo(0, 0); }; });
   $$('[data-catlink]').forEach((b) => { b.onclick = () => {
     const id = b.dataset.catlink, p2 = state._catPeriod;
     const month = p2 && p2 !== 'all' ? { y: p2.y, m: p2.m } : { y: 'all' };

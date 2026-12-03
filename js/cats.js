@@ -18,7 +18,12 @@ export const COLORS = {
   fuchsia: ['#1FC7A5', '#0B7A64', '#DDF7F1', '#3DD6B6', '#9EEBDB', '#11302A']
 };
 
+// Custom colours ("#RRGGBB"): work out a deeper ink and a soft tint for light and dark mode
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (h, w, t) => { const a = hexRgb(h), b = hexRgb(w); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+export const isHex = (k) => typeof k === 'string' && /^#[0-9a-fA-F]{6}$/.test(k);
 export function catColor(key, dark) {
+  if (isHex(key)) return dark ? { fg: mix(key, '#FFFFFF', 0.08), ink: mix(key, '#FFFFFF', 0.45), tint: mix(key, '#0A0A0A', 0.78) } : { fg: key, ink: mix(key, '#000000', 0.38), tint: mix(key, '#FFFFFF', 0.86) };
   const c = COLORS[key] || COLORS.gray;
   return dark ? { fg: c[3], ink: c[4], tint: c[5] } : { fg: c[0], ink: c[1], tint: c[2] };
 }
@@ -72,6 +77,9 @@ export const DEFAULT_CATEGORIES = [
   { id: 'p-health', book: 'personal', name: 'Health', color: 'green', icon: 'health', order: 7 },
   { id: 'p-subs', book: 'personal', name: 'Subscriptions', color: 'violet', icon: 'subs', order: 7.5 },
   { id: 'p-other', book: 'personal', name: 'Other', color: 'gray', icon: 'other', order: 8 },
+  { id: 'p-salary', book: 'personal', name: 'Salary', color: 'green', icon: 'income', order: 20, kind: 'income' },
+  { id: 'p-bonus', book: 'personal', name: 'Bonus', color: 'teal', icon: 'sun', order: 21, kind: 'income' },
+  { id: 'p-otherin', book: 'personal', name: 'Other income', color: 'violet', icon: 'coins', order: 22, kind: 'income' },
   { id: 'h-build', book: 'house', name: 'Build & renovation', color: 'indigo', icon: 'build', order: 1 },
   { id: 'h-repair', book: 'house', name: 'Repairs & maintenance', color: 'amber', icon: 'repair', order: 2 },
   { id: 'h-utilities', book: 'house', name: 'Utilities', color: 'teal', icon: 'utilities', order: 3 },
