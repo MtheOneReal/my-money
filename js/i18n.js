@@ -29,6 +29,13 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 // ---------- Exact phrases ----------
 const KM = {
 
+  // Expense | Income switch
+  'Expense': 'ចំណាយ', 'Income': 'ចំណូល', 'Type': 'ប្រភេទ', 'Save income': 'រក្សាទុកចំណូល', 'Income saved': 'បានរក្សាទុកចំណូល',
+  'Save expense · Enter ↵': 'រក្សាទុកចំណាយ · Enter ↵', 'Save income · Enter ↵': 'រក្សាទុកចំណូល · Enter ↵',
+  'Delete income': 'លុបចំណូល', '+ Add an income category': '+ បន្ថែមប្រភេទចំណូល', 'e.g. Rent received': 'ឧ. ប្រាក់ជួលទទួលបាន',
+  'Add another category of the same type first, then you can delete this one.': 'សូមបន្ថែមប្រភេទផ្សេងទៀតដែលដូចគ្នាជាមុនសិន ទើបអាចលុបមួយនេះបាន។',
+  'Add an income category first (Settings → Categories).': 'សូមបន្ថែមប្រភេទចំណូលជាមុនសិន (ការកំណត់ → ប្រភេទ)។',
+
   // Income, insights, trend, colours
   'Money in': 'ប្រាក់ចូល', 'Money out': 'ប្រាក់ចេញ', 'Money in & out': 'ប្រាក់ចូល និងចេញ', 'Add income': 'បន្ថែមចំណូល', '+ Add income': '+ បន្ថែមចំណូល',
   'Left this month': 'នៅសល់ខែនេះ', 'Spent more than came in': 'ចំណាយច្រើនជាងប្រាក់ចូល',
@@ -173,6 +180,8 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^(.+) has no income categories yet\.$/, (m) => `${tr(m[1])} មិនទាន់មានប្រភេទចំណូលនៅឡើយទេ។`],
+  [/^No income categories in (.+)$/, (m) => `គ្មានប្រភេទចំណូលក្នុង${tr(m[1])}`],
   [/^Money in · (.+)$/, (m) => `ប្រាក់ចូល · ${tr(m[1])}`],
   [/^Same as (this time last month|last month)$/, (m) => m[1] === 'last month' ? 'ដូចខែមុន' : 'ដូចពេលនេះខែមុន'],
   [/^(\d+%) (more|less) than (this time last month|last month)$/, (m) => `${m[2] === 'more' ? 'ច្រើនជាង' : 'តិចជាង'}${m[3] === 'last month' ? 'ខែមុន' : 'ពេលនេះខែមុន'} ${m[1]}`],

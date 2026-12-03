@@ -500,3 +500,14 @@ button.leg-row:hover, .leg-row.on { background: var(--field); }
 .swatch.custom { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: conic-gradient(#FF5D9E, #FFB020, #3CCB5A, #29B6F6, #8B5CF6, #FF5D9E); }
 .swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
 .swatch.big { width: 28px; height: 28px; border-radius: 14px; display: inline-block; border: 0; }
+
+/* Expense | Income switch (equal weight) */
+.kind-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--seg); border-radius: 14px; padding: 4px; }
+.kind-switch button { height: 42px; border: 0; border-radius: 10px; background: transparent; color: var(--text-2); font: 600 14px Inter, 'Khmer App', system-ui, sans-serif; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+.kind-switch .ks-out[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+.kind-switch .ks-in[aria-pressed="true"] { background: var(--green); color: #0A0A0A; box-shadow: var(--shadow); }
+.side-in { background: var(--green-tint); color: var(--green-text); margin-top: -6px; }
+.side-in:hover { filter: brightness(0.97); }
+.side-in kbd { background: rgba(22, 118, 15, 0.12); }
+.btn-in { background: var(--green); }
+.empty-kind { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
