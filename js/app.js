@@ -44,7 +44,7 @@ const daysUntil = (d) => Math.round((noon(d) - noon(new Date())) / 86400000);
 const monthLabel = (y, m) => fmtMonth(y, m);
 const sameMonth = (d, y, m) => d.getFullYear() === y && d.getMonth() === m;
 const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
-const deskMQ = window.matchMedia('(min-width: 1024px)');
+const deskMQ = window.matchMedia('(min-width: 768px)'); // sidebar layout from tablet width up; below that, the phone layout
 const isDesk = () => deskMQ.matches;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -823,7 +823,7 @@ function deskHome() {
   const nextSub = activeSubs()[0];
   return `
     <div class="desk-head">${monthSwitcher('home')}<div class="muted">All books · USD · ${Number(rate()).toLocaleString('en-US')} ៛ = $1</div></div>
-    <div class="stats">
+    <div class="stats home-stats">
       <div class="card stat"><div class="label">Spent this month</div><div class="stat-num">${usd(total)}</div>
         ${budget ? `<div class="bar"><span style="width:${Math.min(100, living / budget * 100)}%"></span></div><div class="muted">${Math.round(living / budget * 100)}% of ${usd(budget)} budget · ${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}${sum(biz) ? ' · business not counted' : ''}</div>` : ''}${compareLine(y, m, total)}${paceLine(y, m, living)}</div>
       <div class="card stat"><div class="label">In riel</div><div class="stat-num">${riel(total * rate())}</div><div class="muted">${plural(list.length, 'expense', 'expenses')} this month</div>${cardLine(list)}</div>
@@ -1626,7 +1626,7 @@ function render() {
 
   if (tab === 'house' || tab === 'business') state.projTab = tab;
   const navTabs = desk ? TABS : TABS.filter((t) => t.id !== 'business').map((t) => t.id === 'house' ? { id: state.projTab, label: 'Projects', icon: 'house', group: ['house', 'business'] } : t);
-  const nav = navTabs.map((t) => `<a href="#${t.id}" ${(t.group ? t.group.includes(tab) : t.id === tab) ? 'aria-current="page"' : ''}>${icon(t.icon)}<span>${t.label}</span></a>`).join('');
+  const nav = navTabs.map((t) => `<a href="#${t.id}" title="${t.label}" ${(t.group ? t.group.includes(tab) : t.id === tab) ? 'aria-current="page"' : ''}>${icon(t.icon)}<span>${t.label}</span></a>`).join('');
   const keepScroll = render._last === location.hash ? window.scrollY : 0;
   render._last = location.hash;
   const narrow = ['import', 'categories', 'settings'].includes(r.name);
@@ -1635,11 +1635,11 @@ function render() {
     app.className = 'app desk';
     app.innerHTML = `
       <aside class="sidebar">
-        <div class="brand"><span class="logo sm">${logoMark(36)}</span>My Money</div>
-        <button class="btn side-add" type="button" id="sideAdd" title="Add an expense or income (N · I for income)">${icon('plus', '#0A0A0A', 18)}Add<kbd>N</kbd></button>
+        <div class="brand"><span class="logo sm">${logoMark(36)}</span><span class="brand-name">My Money</span></div>
+        <button class="btn side-add" type="button" id="sideAdd" title="Add an expense or income (N · I for income)">${icon('plus', '#0A0A0A', 18)}<span class="lbl">Add</span><kbd>N</kbd></button>
         <nav class="side-nav">${nav}</nav>
         <div class="grow"></div>
-        <div class="side-sync">${state.sync.state === 'ok' ? '<span class="dot ok"></span>Synced' : state.sync.state === 'checking' ? '<span class="dot"></span>Connecting…' : '<span class="dot bad"></span>Offline · changes sync later'}</div>
+        <div class="side-sync">${state.sync.state === 'ok' ? '<span class="dot ok"></span><span class="sync-txt">Synced</span>' : state.sync.state === 'checking' ? '<span class="dot"></span><span class="sync-txt">Connecting…</span>' : '<span class="dot bad"></span><span class="sync-txt">Offline · changes sync later</span>'}</div>
       </aside>
       <main class="desk-main ${isForm ? 'form-mode' : ''} ${narrow ? 'narrow' : ''}">${isForm ? `<div class="form-card card">${content}</div>` : content}</main>`;
   } else {
