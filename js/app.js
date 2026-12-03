@@ -1632,8 +1632,7 @@ function render() {
     app.innerHTML = `
       <aside class="sidebar">
         <div class="brand"><span class="logo sm">${logoMark(36)}</span>My Money</div>
-        <button class="btn side-add" type="button" id="sideAdd">${icon('plus', '#0A0A0A', 18)}Add expense<kbd>N</kbd></button>
-        <button class="btn side-add side-in" type="button" id="sideIncome">${icon('plus', 'currentColor', 18)}Add income<kbd>I</kbd></button>
+        <button class="btn side-add" type="button" id="sideAdd" title="Add an expense or income (N · I for income)">${icon('plus', '#0A0A0A', 18)}Add<kbd>N</kbd></button>
         <nav class="side-nav">${nav}</nav>
         <div class="grow"></div>
         <div class="side-sync">${state.sync.state === 'ok' ? '<span class="dot ok"></span>Synced' : state.sync.state === 'checking' ? '<span class="dot"></span>Connecting…' : '<span class="dot bad"></span>Offline · changes sync later'}</div>
@@ -1644,7 +1643,7 @@ function render() {
     const fab = r.name === 'home';
     app.innerHTML = `
       <main class="screen ${isForm ? 'form-screen' : ''}">${content}</main>
-      ${fab ? `<button class="fab" type="button" aria-label="Add expense" id="fab">${icon('plus', '#0A0A0A', 28)}</button>` : ''}
+      ${fab ? `<button class="fab" type="button" aria-label="Add expense or income" id="fab">${icon('plus', '#0A0A0A', 28)}</button>` : ''}
       ${isForm ? '' : `<nav class="tabbar">${nav}</nav>`}`;
   }
   window.scrollTo(0, keepScroll);

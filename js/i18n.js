@@ -28,6 +28,7 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'Add': 'បន្ថែម', 'Add an expense or income (N · I for income)': 'បន្ថែមចំណាយ ឬចំណូល (N · I សម្រាប់ចំណូល)', 'Add expense or income': 'បន្ថែមចំណាយ ឬចំណូល',
 
   // Expense | Income switch
   'Expense': 'ចំណាយ', 'Income': 'ចំណូល', 'Type': 'ប្រភេទ', 'Save income': 'រក្សាទុកចំណូល', 'Income saved': 'បានរក្សាទុកចំណូល',
