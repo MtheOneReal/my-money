@@ -548,6 +548,7 @@ function bindQuick() {
   $('#qCur').onchange = (e) => { f.currency = e.target.value; $('#qAmt').placeholder = f.currency === 'KHR' ? '0 ៛' : '$ 0.00'; };
   $('#qCat').onchange = (e) => { f.categoryId = e.target.value; };
   $('#qDate').onchange = (e) => { if (e.target.value) f.date = e.target.value; };
+  $('#qDate').onclick = (e) => { try { e.target.showPicker(); } catch (err) {} };
   $('#quickForm').onsubmit = (ev) => {
     ev.preventDefault();
     const amount = Number(String($('#qAmt').value).replace(/[^0-9.]/g, ''));
@@ -575,7 +576,7 @@ function deskTable(list, withDate, withActions) {
   let body = '';
   if (withActions) {
     groupByDay(list).forEach((g) => {
-      body += `<tr class="group"><td colspan="6"><span>${dayLabel(g.date)}</span><span>${usd(sum(g.items))}</span></td></tr>`;
+      body += `<tr class="group"><td colspan="6"><span>${dayLabel(g.date)}</span><span>${dayTotal(g.items)}</span></td></tr>`;
       body += g.items.map(row).join('');
     });
   } else body = list.map(row).join('');
@@ -622,6 +623,10 @@ function historyList() {
     (h.cat === 'all' || e.categoryId === h.cat) &&
     (!q || (e.note || '').toLowerCase().includes(q) || cat(e.categoryId).name.toLowerCase().includes(q)));
 }
+function dayTotal(items) {
+  const out = sum(items), got = received(items);
+  return [out ? usd(out) : '', got ? `<span class="amt-in">+${usd(got)}</span>` : ''].filter(Boolean).join(' · ') || usd(0);
+}
 function groupByDay(list) {
   const groups = [];
   list.forEach((e) => {
@@ -665,7 +670,7 @@ function phoneHistoryBody() {
   return `<div class="muted" style="padding:0 4px">${plural(list.length, 'entry', 'entries')} · spent <b style="color:var(--text)">${usd(sum(list))}</b>${got ? ` · received <b class="amt-in">${usd(got)}</b>` : ''}</div>` +
     groupByDay(list).map((g) => `
     <div class="section">
-      <div class="day-head"><span>${dayLabel(g.date)}</span><span>${usd(sum(g.items))}</span></div>
+      <div class="day-head"><span>${dayLabel(g.date)}</span><span>${dayTotal(g.items)}</span></div>
       <div class="list">${g.items.map((x) => expenseRow(x, true)).join('')}</div>
     </div>`).join('');
 }
@@ -1023,7 +1028,7 @@ function addScreen() {
     <div class="cat-grid-btns">${catBtns}</div>
     <div class="note-row">
       <label class="note"><span class="sr">Note</span><input id="note" placeholder="Add a note (optional)" value="${esc(f.note)}" maxlength="80"></label>
-      <label class="date-chip">${icon('cal', 'currentColor', 16)}<span id="dateLbl">${shortDay(parseYmd(f.date))}</span><input type="date" id="date" value="${f.date}" max="${todayYmd()}" aria-label="Date"></label>
+      <label class="date-chip" title="Change date">${icon('cal', 'currentColor', 16)}<span id="dateLbl">${shortDay(parseYmd(f.date))}</span><input type="date" id="date" value="${f.date}" max="${todayYmd()}" aria-label="Date"></label>
     </div>
     <div class="keypad">${keys}</div>
     <div class="error" id="addErr" role="alert"></div>
@@ -1050,6 +1055,8 @@ function bindAdd() {
   $$('[data-cat]').forEach((b) => { b.onclick = () => { f.categoryId = b.dataset.cat; render(); }; });
   $('#note').oninput = (e) => { f.note = e.target.value; };
   $('#date').onchange = (e) => { if (e.target.value) { f.date = e.target.value; $('#dateLbl').textContent = shortDay(parseYmd(f.date)); } };
+  // Open the calendar on click/tap everywhere (desktop browsers otherwise only open it from a tiny icon)
+  $('#date').onclick = (e) => { try { e.target.showPicker(); } catch (err) {} };
   $('#saveBtn').onclick = submitAdd;
   const del = $('#delBtn');
   if (del) del.onclick = () => { if (removeExpense(f.id) !== false) { state.form = null; location.hash = state.returnTo || 'home'; } };
