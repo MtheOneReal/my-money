@@ -503,7 +503,7 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {
   let chart;
   if (type === 'donut') {
     // Thick ring of flat pieces with straight edges, small gaps and slightly rounded corners
-    const CX = 100, RO = 94, RI = 58, K = 9, GAP = 6; // outer/inner radius, corner radius, gap (px)
+    const CX = 100, RO = 94, RI = 58, K = 9, GAP = 3; // outer/inner radius, corner radius, gap (px)
     const pt = (r, a) => [CX + r * Math.cos(a), CX + r * Math.sin(a)];
     let a0 = -Math.PI / 2;
     const segs = rows.map((r, i) => {
