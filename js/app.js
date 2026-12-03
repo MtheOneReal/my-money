@@ -449,9 +449,14 @@ function monthSwitcher(id) {
 }
 function shiftMonth(obj, d) { const dt = new Date(obj.y, obj.m + d, 1); obj.y = dt.getFullYear(); obj.m = dt.getMonth(); }
 
-function categoryBreakdown(list, cols = 2, groupHouse = false) {
-  const rows = byCategory(list, groupHouse);
+function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0) {
+  let rows = byCategory(list, groupHouse);
   if (!rows.length) return '<div class="muted">No spending here yet.</div>';
+  // Keep it clean: show the biggest categories, fold the rest into "Others"
+  if (top && rows.length > top + 1) {
+    const rest = rows.slice(top);
+    rows = rows.slice(0, top).concat([{ id: '__others', v: rest.reduce((t, r) => t + r.v, 0), c: { name: `Others (${rest.length})`, color: 'gray', icon: 'other' } }]);
+  }
   const total = sum(list) || 1;
   const dark = isDark();
   const bar = rows.map((r) => `<span style="width:${(r.v / total * 100).toFixed(2)}%;background:${catColor(r.c.color, dark).fg}"></span>`).join('');
@@ -500,7 +505,7 @@ function phoneHome() {
       <div class="row muted"><span>${Math.round(living / budget * 100)}% of ${usd(budget)} budget${bizT ? ' (business not counted)' : ''}</span><span style="color:var(--text);font-weight:600">${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}</span></div>` : ''}
       ${nextRenewalLine()}
     </div>
-    <div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true)}</div>
+    <div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4)}</div>
     <div class="section">
       <div class="section-head"><span class="card-title">Recent</span><a href="#history">See all</a></div>
       ${recent.length ? `<div class="list">${recent.map(expenseRow).join('')}</div>` : `<div class="card empty">${state.loaded ? 'No expenses yet. Tap <b>+</b> to add your first one.' : 'Loading…'}</div>`}
@@ -593,7 +598,7 @@ function deskHome() {
     </div>
     <div class="desk-cols">
       <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
-      <div class="side-col">${deskQuickAdd()}<div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true)}</div></div>
+      <div class="side-col">${deskQuickAdd()}<div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4)}</div></div>
     </div>`;
 }
 
