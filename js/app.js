@@ -1236,6 +1236,8 @@ function kindSwitch(kind, attr) {
 function noIncomeCats(book) {
   return `<div class="card empty-kind"><div class="muted">${bookLabel(book)} has no income categories yet.</div><a href="#categories" class="link-btn" data-catbook="${book}" style="padding:0">+ Add an income category</a></div>`;
 }
+// Big amount shrinks as it gets longer so it stays on one line next to USD/Riel
+const amtSize = (t) => (t.length <= 6 ? 48 : t.length <= 9 ? 38 : t.length <= 12 ? 30 : 24);
 function addScreen() {
   const f = state.form;
   if (!f.kind) f.kind = kindOf(f.categoryId);
@@ -1266,14 +1268,16 @@ function addScreen() {
     ${kindSwitch(f.kind, 'kind')}
     <div class="amount-box">
       ${inc && f.categoryId ? `<div class="in-label">Money in · ${esc(cat(f.categoryId).name)}</div>` : ''}
-      <div class="add-amount ${inc ? 'amt-in' : ''}" id="amt">${fmtAmountStr(f.amountStr, f.currency)}</div>
-      <div class="seg small" role="group" aria-label="Currency">
-        <button type="button" data-cur="USD" aria-pressed="${f.currency === 'USD'}">USD $</button>
-        <button type="button" data-cur="KHR" aria-pressed="${f.currency === 'KHR'}">Riel ៛</button>
+      <div class="amount-line">
+        <div class="add-amount ${inc ? 'amt-in' : ''}" id="amt" style="font-size:${amtSize(fmtAmountStr(f.amountStr, f.currency))}px">${fmtAmountStr(f.amountStr, f.currency)}</div>
+        <div class="seg small cur-seg" role="group" aria-label="Currency">
+          <button type="button" data-cur="USD" aria-pressed="${f.currency === 'USD'}">USD $</button>
+          <button type="button" data-cur="KHR" aria-pressed="${f.currency === 'KHR'}">Riel ៛</button>
+        </div>
       </div>
     </div>
-    ${catBtns}
     ${inc ? '' : `<div class="pay-row"><span class="pay-lbl">Paid with</span><div class="seg small" role="group" aria-label="Paid with">${PAY.map(([v, l]) => `<button type="button" data-pay="${v}" aria-pressed="${(f.paidWith || 'cash') === v}">${l}</button>`).join('')}</div></div>`}
+    ${catBtns}
     <div class="note-row">
       <label class="note"><span class="sr">Note</span><input id="note" placeholder="Add a note (optional)" value="${esc(f.note)}" maxlength="80"></label>
       <label class="date-chip" title="Change date">${icon('cal', 'currentColor', 16)}<span id="dateLbl">${shortDay(parseYmd(f.date))}</span><input type="date" id="date" value="${f.date}" max="${todayYmd()}" aria-label="Date"></label>
@@ -1285,7 +1289,7 @@ function addScreen() {
 }
 function bindAdd() {
   const f = state.form;
-  const updAmt = () => { $('#amt').textContent = fmtAmountStr(f.amountStr, f.currency); };
+  const updAmt = () => { const t = fmtAmountStr(f.amountStr, f.currency); $('#amt').textContent = t; $('#amt').style.fontSize = amtSize(t) + 'px'; };
   const press = (k) => {
     if (k === 'del') f.amountStr = f.amountStr.slice(0, -1);
     else if (k === '.') { if (!f.amountStr.includes('.') && f.currency === 'USD') f.amountStr = (f.amountStr || '0') + '.'; }

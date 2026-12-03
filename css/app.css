@@ -168,7 +168,10 @@ button, input, select { font-family: inherit; }
 .add { display: flex; flex-direction: column; gap: 14px; }
 .add-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .add-head .round-btn:not(.danger) { background: var(--field); }
-.amount-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 0; }
+.amount-box { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0; }
+.amount-line { display: flex; align-items: center; justify-content: center; gap: 14px; max-width: 100%; }
+.amount-line .add-amount { min-width: 0; white-space: nowrap; word-break: normal; }
+.cur-seg { flex-shrink: 0; }
 .add-amount { font-size: 48px; font-weight: 700; letter-spacing: -1.5px; line-height: 1.1; text-align: center; word-break: break-all; }
 .cat-grid-btns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .cat-btn {
