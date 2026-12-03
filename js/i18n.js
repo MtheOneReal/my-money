@@ -39,7 +39,7 @@ const KM = {
   'House colour on Home charts': 'ពណ៌ផ្ទះលើក្រាហ្វទំព័រដើម', 'Business colour on Home charts': 'ពណ៌អាជីវកម្មលើក្រាហ្វទំព័រដើម',
   // Navigation
   'Home': 'ទំព័រដើម', 'History': 'ប្រវត្តិ', 'House': 'ផ្ទះ', 'Business': 'អាជីវកម្ម', 'Projects': 'គម្រោង',
-  'Subscriptions': 'ការជាវ', 'Settings': 'ការកំណត់', 'My Expenses': 'ចំណាយរបស់ខ្ញុំ', 'Add expense': 'បន្ថែមចំណាយ',
+  'Subscriptions': 'ការជាវ', 'Settings': 'ការកំណត់', 'My Expenses': 'ចំណាយរបស់ខ្ញុំ', 'My Money': 'លុយរបស់ខ្ញុំ', 'Add expense': 'បន្ថែមចំណាយ',
   'Synced': 'បានធ្វើសមកាលកម្ម', 'Connecting…': 'កំពុងភ្ជាប់…', 'Offline': 'គ្មានអ៊ីនធឺណិត', 'changes sync later': 'នឹងធ្វើសមកាលកម្មពេលក្រោយ',
   'Loading…': 'កំពុងផ្ទុក…', 'Loading\u2026': 'កំពុងផ្ទុក…',
 

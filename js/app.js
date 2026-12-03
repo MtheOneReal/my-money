@@ -1,4 +1,5 @@
 import { firebaseConfig } from './config.js';
+import { logoMark } from './logo.js';
 import { DEFAULT_CATEGORIES, COLORS, ICONS, BOOKS, bookLabel, catColor, catIcon, isHex } from './cats.js';
 import { downloadTemplate, parseFile, exportExpenses } from './io.js';
 import { tr, translateDOM, getLang, setLang, fmtDay, fmtDayShort, fmtMonth, fmtMonthShort } from './i18n.js';
@@ -133,7 +134,7 @@ function icon(name, color = 'currentColor', size = 22) {
 // =====================================================================
 const configured = !Object.values(firebaseConfig).some((v) => !v || v === 'PASTE_HERE');
 if (!configured) {
-  app.innerHTML = `<div class="login"><div class="logo">${icon('plus', '#0A0A0A', 28)}</div><h1 class="title">Almost ready</h1>
+  app.innerHTML = `<div class="login"><div class="logo">${logoMark(56)}</div><h1 class="title">Almost ready</h1>
     <p class="muted" style="font-size:15px;line-height:1.5">The app isn't connected to Firebase yet. Follow <b>SETUP.md</b>, then paste your Firebase settings into <b>js/config.js</b>.</p></div>`;
   throw new Error('Firebase config missing: fill in js/config.js');
 }
@@ -400,7 +401,7 @@ function renderLogin(mode = 'signin', message = '') {
   app.innerHTML = `
     <form class="login" id="loginForm" novalidate>
       <button type="button" class="lang-toggle" id="langToggle" data-notr>${getLang() === 'km' ? 'English' : 'ខ្មែរ'}</button>
-      <div class="logo">${icon('plus', '#0A0A0A', 28)}</div>
+      <div class="logo">${logoMark(56)}</div>
       <div>
         <h1 class="title" style="margin:0">${isNew ? 'Create your account' : 'Welcome back'}</h1>
         <p class="muted" style="margin:6px 0 0">${isNew ? 'Do this once. Then sign in with it on your phone and office PC.' : 'Sign in to see your expenses.'}</p>
@@ -1604,7 +1605,7 @@ function render() {
     app.className = 'app desk';
     app.innerHTML = `
       <aside class="sidebar">
-        <div class="brand"><span class="logo sm">${icon('plus', '#0A0A0A', 20)}</span>My Expenses</div>
+        <div class="brand"><span class="logo sm">${logoMark(36)}</span>My Money</div>
         <button class="btn side-add" type="button" id="sideAdd">${icon('plus', '#0A0A0A', 18)}Add expense<kbd>N</kbd></button>
         <nav class="side-nav">${nav}</nav>
         <div class="grow"></div>

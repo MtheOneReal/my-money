@@ -1,7 +1,7 @@
 {
-  "name": "My Expenses",
-  "short_name": "Expenses",
-  "description": "Personal, house and subscription expenses",
+  "name": "My Money",
+  "short_name": "My Money",
+  "description": "Money in and out: personal, house, business and subscriptions",
   "start_url": "./#home",
   "scope": "./",
   "display": "standalone",
