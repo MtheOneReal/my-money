@@ -415,14 +415,17 @@ a.list-row { color: var(--text); font-weight: 400; }
 .cs-btn { width: 34px; height: 34px; border: 0; border-radius: 17px; background: transparent; color: var(--text-2); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .cs-btn[aria-pressed="true"] { background: var(--green); color: #0A0A0A; }
 .cat-viz { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 24px; padding-top: 6px; }
-.donut { position: relative; width: 200px; height: 200px; flex: 0 0 200px; margin: 0 auto; }
+.donut { position: relative; width: 220px; height: 220px; flex: 0 0 220px; margin: 4px auto; }
 .donut svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.seg { transition: opacity .15s, stroke-width .15s; cursor: pointer; }
+.seg { transition: opacity .15s, transform .15s; cursor: pointer; }
 .cat-viz.focus .seg:not(.on) { opacity: 0.3; }
-.seg.on { stroke-width: 31; }
-.donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; padding: 0 44px; }
+.seg.on { transform: translate(var(--tx), var(--ty)); }
+.seg-tip { position: absolute; transform: translate(-50%, -50%) scale(.8); background: #111418; color: #FFFFFF; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; white-space: nowrap; }
+.seg-tip.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+[data-theme="dark"] .seg-tip { background: #FFFFFF; color: #111418; }
+.donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; padding: 0 66px; gap: 2px; }
 .donut-lbl { font-size: 12.5px; color: var(--text-2); font-weight: 500; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.donut-amt { font-size: 24px; font-weight: 700; letter-spacing: -0.6px; white-space: nowrap; }
+.donut-amt { font-size: 22px; font-weight: 700; letter-spacing: -0.6px; white-space: nowrap; }
 .donut-amt.sm { font-size: 20px; }
 .cents { color: var(--text-2); font-weight: 600; }
 .donut-pct { font-size: 12px; font-weight: 700; color: var(--bg); background: var(--text); border-radius: 8px; padding: 0 7px; margin-top: 4px; min-height: 18px; line-height: 18px; }
@@ -434,7 +437,7 @@ a.list-row { color: var(--text); font-weight: 400; }
 .cat-viz.focus .bar-col:not(.on) { opacity: 0.35; }
 .bar-val { font-size: 11px; font-weight: 700; white-space: nowrap; }
 .bar-track { width: 100%; max-width: 40px; height: 130px; display: flex; flex-direction: column; justify-content: flex-end; }
-.bar-fill { width: 100%; border-radius: 10px; transition: height .25s; }
+.bar-fill { width: 100%; border-radius: 6px; transition: height .25s; }
 .bar-pct { font-size: 11px; color: var(--text-2); font-weight: 600; }
 .legend { flex: 1 1 230px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .leg-row { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 6px 4px; margin: 0 -4px; border-radius: 12px; color: var(--text); text-align: left; font: inherit; }

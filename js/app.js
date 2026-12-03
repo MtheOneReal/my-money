@@ -502,23 +502,39 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {
 
   let chart;
   if (type === 'donut') {
-    // Thick ring, rounded ends, small gaps between pieces
-    const R = 58, SW = 26, C = 2 * Math.PI * R;
-    const gap = rows.length > 1 ? 4 : 0;
-    let off = 0;
+    // Thick ring of flat pieces with straight edges, small gaps and slightly rounded corners
+    const CX = 100, RO = 94, RI = 58, K = 4, GAP = 5; // outer/inner radius, corner radius, gap (px)
+    const pt = (r, a) => [CX + r * Math.cos(a), CX + r * Math.sin(a)];
+    let a0 = -Math.PI / 2;
     const segs = rows.map((r, i) => {
-      const share = (r.v / total) * C;
-      const len = rows.length > 1 ? Math.max(0.1, share - gap - SW) : C;
-      const startOff = rows.length > 1 ? off + (gap + SW) / 2 : 0;
-      off += share;
-      return `<circle class="seg" data-seg="${i}" cx="80" cy="80" r="${R}" fill="none" stroke="${catColor(r.c.color, dark).fg}" stroke-width="${SW}" stroke-linecap="${rows.length > 1 ? 'round' : 'butt'}" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-startOff).toFixed(2)}"/>`;
+      const sweep = (r.v / total) * Math.PI * 2;
+      const a1 = a0 + sweep;
+      const mid = a0 + sweep / 2;
+      const col = catColor(r.c.color, dark).fg;
+      let d;
+      if (rows.length === 1) {
+        const ro = RO - K, ri = RI + K;
+        d = `M ${CX - ro} ${CX} a ${ro} ${ro} 0 1 0 ${ro * 2} 0 a ${ro} ${ro} 0 1 0 ${-ro * 2} 0 Z M ${CX - ri} ${CX} a ${ri} ${ri} 0 1 1 ${ri * 2} 0 a ${ri} ${ri} 0 1 1 ${-ri * 2} 0 Z`;
+      } else {
+        const ro = RO - K, ri = RI + K;
+        const io = (GAP / 2 + K) / ro, ii = (GAP / 2 + K) / ri; // keep gap edges parallel
+        const s0 = a0 + Math.min(io, sweep / 2), e0 = a1 - Math.min(io, sweep / 2);
+        const s1 = a0 + Math.min(ii, sweep / 2), e1 = a1 - Math.min(ii, sweep / 2);
+        const large0 = e0 - s0 > Math.PI ? 1 : 0, large1 = e1 - s1 > Math.PI ? 1 : 0;
+        const [x0, y0] = pt(ro, s0), [x1, y1] = pt(ro, e0), [x2, y2] = pt(ri, e1), [x3, y3] = pt(ri, s1);
+        d = `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${ro} ${ro} 0 ${large0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} L ${x2.toFixed(2)} ${y2.toFixed(2)} A ${ri} ${ri} 0 ${large1} 0 ${x3.toFixed(2)} ${y3.toFixed(2)} Z`;
+      }
+      const [tx, ty] = [Math.cos(mid) * 6, Math.sin(mid) * 6];
+      const [px, py] = pt(RO + 2, mid);
+      a0 = a1;
+      return `<path class="seg" data-seg="${i}" data-tx="${(px / 2).toFixed(1)}" data-ty="${(py / 2).toFixed(1)}" style="--tx:${tx.toFixed(1)}px;--ty:${ty.toFixed(1)}px" d="${d}" fill="${col}" stroke="${col}" stroke-width="${K * 2}" stroke-linejoin="round" fill-rule="evenodd"/>`;
     }).join('');
     chart = `<div class="donut">
-      <svg viewBox="0 0 160 160" aria-hidden="true"><g transform="rotate(-90 80 80)">${segs}</g></svg>
+      <svg viewBox="0 0 200 200" aria-hidden="true">${segs}</svg>
+      <div class="seg-tip" data-c="tip"></div>
       <div class="donut-center" aria-live="polite">
         <div class="donut-lbl" data-c="lbl">${esc(label)}</div>
         <div class="donut-amt" data-c="amt">${moneyParts(total)}</div>
-        <div class="donut-pct" data-c="pct"></div>
       </div>
     </div>`;
   } else {
@@ -567,9 +583,13 @@ function bindCharts() {
       viz.querySelectorAll('[data-seg]').forEach((s) => s.classList.toggle('on', Number(s.dataset.seg) === i));
       viz.querySelectorAll('[data-leg]').forEach((s) => s.classList.toggle('on', Number(s.dataset.leg) === i));
       const lbl = viz.querySelector('[data-c="lbl"]'); if (!lbl) return;
-      const amt = viz.querySelector('[data-c="amt"]'), pct = viz.querySelector('[data-c="pct"]');
-      if (i < 0) { lbl.textContent = tr(viz.dataset.label); amt.innerHTML = viz.dataset.total; pct.textContent = ''; }
-      else { lbl.textContent = tr(rows[i].n); amt.innerHTML = moneyParts(Number(rows[i].v.replace(/[^0-9.]/g, ''))); pct.textContent = rows[i].p + '%'; }
+      const amt = viz.querySelector('[data-c="amt"]'), tip = viz.querySelector('[data-c="tip"]');
+      if (i < 0) { lbl.textContent = tr(viz.dataset.label); amt.innerHTML = viz.dataset.total; tip.classList.remove('show'); }
+      else {
+        lbl.textContent = tr(rows[i].n); amt.innerHTML = moneyParts(Number(rows[i].v.replace(/[^0-9.]/g, '')));
+        const seg = viz.querySelector(`path[data-seg="${i}"]`);
+        tip.textContent = rows[i].p + '%'; tip.style.left = seg.dataset.tx + '%'; tip.style.top = seg.dataset.ty + '%'; tip.classList.add('show');
+      }
     };
     viz.querySelectorAll('[data-seg]').forEach((s) => {
       const i = Number(s.dataset.seg);
