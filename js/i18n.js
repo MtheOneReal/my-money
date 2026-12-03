@@ -42,7 +42,7 @@ const KM = {
   'In riel': 'ជារៀល',
 
   // Home
-  'Spent this month': 'ចំណាយខែនេះ', 'By category': 'តាមប្រភេទ', 'Recent': 'ថ្មីៗ', 'Recent expenses': 'ចំណាយថ្មីៗ',
+  'Spent this month': 'ចំណាយខែនេះ', 'Spent': 'ចំណាយ', 'Put in': 'ដាក់ចូល', 'By category': 'តាមប្រភេទ', 'Recent': 'ថ្មីៗ', 'Recent expenses': 'ចំណាយថ្មីៗ',
   'See all': 'មើលទាំងអស់', 'business not counted': 'មិនរាប់អាជីវកម្ម', 'No spending here yet.': 'មិនទាន់មានចំណាយនៅឡើយ។',
   'No expenses yet. Tap': 'មិនទាន់មានចំណាយ។ ចុច', 'to add your first one.': 'ដើម្បីបន្ថែមលើកដំបូង។',
   'Previous month': 'ខែមុន', 'Next month': 'ខែបន្ទាប់', 'Quick add': 'បន្ថែមរហ័ស', 'Save · Enter ↵': 'រក្សាទុក · Enter ↵',
@@ -75,7 +75,7 @@ const KM = {
 
   // Business
   'My own money in the suits business': 'ប្រាក់ផ្ទាល់ខ្លួនរបស់ខ្ញុំក្នុងអាជីវកម្មឈុតបុរស', 'Add business entry': 'បន្ថែមក្នុងអាជីវកម្ម',
-  'Put in': 'ដាក់ចូល', 'Got back': 'ទទួលវិញ', 'Net': 'សុទ្ធ', 'Record profit share': 'កត់ត្រាចំណែកប្រាក់ចំណេញ',
+  'Got back': 'ទទួលវិញ', 'Net': 'សុទ្ធ', 'Record profit share': 'កត់ត្រាចំណែកប្រាក់ចំណេញ',
   'Add money I put in': 'បន្ថែមប្រាក់ដែលខ្ញុំដាក់ចូល', 'See all business entries': 'មើលទិន្នន័យអាជីវកម្មទាំងអស់',
   'Nothing yet.': 'មិនទាន់មាន។', 'Add what you put in and the profit share you get back.': 'បន្ថែមប្រាក់ដែលអ្នកដាក់ចូល និងចំណែកប្រាក់ចំណេញដែលអ្នកទទួលវិញ។',
   "You've got back": 'អ្នកបានទទួលវិញ', 'Project': 'គម្រោង', 'What I put in': 'ប្រាក់ដែលខ្ញុំដាក់ចូល',

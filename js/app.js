@@ -476,7 +476,9 @@ function monthSwitcher(id) {
 }
 function shiftMonth(obj, d) { const dt = new Date(obj.y, obj.m + d, 1); obj.y = dt.getFullYear(); obj.m = dt.getMonth(); }
 
-function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0) {
+// Donut chart + list with icons, share bars and percentages.
+// period: { y, m } for a month, or 'all' — used when a category is tapped to open History.
+function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {}) {
   let rows = byCategory(list, groupHouse);
   if (!rows.length) return '<div class="muted">No spending here yet.</div>';
   // Keep it clean: show the biggest categories, fold the rest into "Others"
@@ -484,11 +486,36 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0) {
     const rest = rows.slice(top);
     rows = rows.slice(0, top).concat([{ id: '__others', v: rest.reduce((t, r) => t + r.v, 0), c: { name: `Others (${rest.length})`, color: 'gray', icon: 'other' } }]);
   }
-  const total = sum(list) || 1;
+  const total = rows.reduce((t, r) => t + r.v, 0) || 1;
   const dark = isDark();
-  const bar = rows.map((r) => `<span style="width:${(r.v / total * 100).toFixed(2)}%;background:${catColor(r.c.color, dark).fg}"></span>`).join('');
-  const list2 = rows.map((r) => `<div class="cat-line"><span class="dot" style="background:${catColor(r.c.color, dark).fg}"></span><span class="grow">${esc(r.c.name)}</span><b>${usd(r.v)}</b></div>`).join('');
-  return `<div class="stack-bar">${bar}</div><div class="cat-grid ${cols === 1 ? 'one' : ''}">${list2}</div>`;
+  const R = 52, SW = 16, C = 2 * Math.PI * R;
+  const gap = rows.length > 1 ? 2.5 : 0;
+  let off = 0;
+  const arcs = rows.map((r) => {
+    const len = Math.max(0, (r.v / total) * C - gap);
+    const a = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${catColor(r.c.color, dark).fg}" stroke-width="${SW}" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"/>`;
+    off += (r.v / total) * C;
+    return a;
+  }).join('');
+  const centerAmt = total >= 10000 ? usd0(total) : usd(total);
+  const donut = `<div class="donut" role="img" aria-label="${esc(opts.label || 'Spent')} ${centerAmt}">
+      <svg viewBox="0 0 140 140" width="132" height="132" aria-hidden="true"><g transform="rotate(-90 70 70)"><circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--track)" stroke-width="${SW}"/>${arcs}</g></svg>
+      <div class="donut-center"><div class="donut-amt">${centerAmt}</div><div class="donut-lbl">${esc(opts.label || 'Spent')}</div></div>
+    </div>`;
+  const legend = rows.map((r) => {
+    const col = catColor(r.c.color, dark);
+    const pct = Math.round(r.v / total * 100);
+    const link = r.id !== '__others' ? `data-catlink="${r.id}"` : '';
+    return `<${link ? 'button type="button"' : 'div'} class="leg-row" ${link}>
+      <span class="tile" style="width:32px;height:32px;border-radius:10px;background:${col.tint}">${catIcon(r.c.icon, col.fg, 17)}</span>
+      <span class="leg-main">
+        <span class="leg-top"><span class="leg-name">${esc(r.c.name)}</span><span class="leg-amt">${usd(r.v)}</span></span>
+        <span class="leg-bot"><span class="leg-bar"><span style="width:${Math.max(2, pct)}%;background:${col.fg}"></span></span><span class="leg-pct">${pct}%</span></span>
+      </span>
+    </${link ? 'button' : 'div'}>`;
+  }).join('');
+  state._catPeriod = opts.period || 'all';
+  return `<div class="cat-viz">${donut}<div class="legend">${legend}</div></div>`;
 }
 
 function expenseRow(e, showAdded = false) {
@@ -538,7 +565,7 @@ function phoneHome() {
       ${cardLine(list)}
       ${nextRenewalLine()}
     </div>
-    <div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4)}</div>
+    <div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Spent', period: { y, m } })}</div>
     <div class="section">
       <div class="section-head"><span class="card-title">Recent</span><a href="#history">See all</a></div>
       ${recent.length ? `<div class="list">${recent.map((x) => expenseRow(x)).join('')}</div>` : `<div class="card empty">${state.loaded ? 'No expenses yet. Tap <b>+</b> to add your first one.' : 'Loading…'}</div>`}
@@ -636,7 +663,7 @@ function deskHome() {
     </div>
     <div class="desk-cols">
       <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
-      <div class="side-col">${deskQuickAdd()}<div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4)}</div></div>
+      <div class="side-col">${deskQuickAdd()}<div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Spent', period: { y, m } })}</div></div>
     </div>`;
 }
 
@@ -747,7 +774,7 @@ function houseScreen(desk) {
       <div class="muted">${first ? `Since ${fmtMonthShort(first)} · ` : ''}${plural(all.length, 'entry', 'entries')} · this month ${usd(thisMonth)}</div>
     </div>`;
   const yearsCard = `<div class="card"><div class="card-title">By year</div><div class="ybars">${bars}</div></div>`;
-  const catCard = `<div class="card"><div class="card-title">By category · ${rangeLabel}</div>${categoryBreakdown(inRange, 1)}</div>`;
+  const catCard = `<div class="card"><div class="card-title">By category · ${rangeLabel}</div>${categoryBreakdown(inRange, 1, false, 0, { label: 'Spent', period: r === 'month' ? { y, m: now.getMonth() } : 'all' })}</div>`;
   const actions = `<div class="house-actions">
       <a class="btn btn-plain" href="#history" id="seeHouse">See all house expenses</a>
       <a class="btn btn-plain dashed" href="#import" id="goImport">${icon('download', 'currentColor', 18)}Import past house expenses</a>
@@ -803,7 +830,7 @@ function businessScreen(desk) {
     ${years.length ? `<div class="ytable"><div class="yt-row yt-head"><span>Year</span><span>Put in</span><span>Got back</span><span>Net</span></div>
       ${years.map((k) => { const n = ym[k].got - ym[k].out; return `<div class="yt-row"><span>${k}</span><span>${usd(ym[k].out)}</span><span class="amt-in">${usd(ym[k].got)}</span><span class="${n >= 0 ? 'amt-in' : 'amt-neg'}">${n >= 0 ? '+' : '−'}${usd(Math.abs(n))}</span></div>`; }).join('')}</div>`
       : '<div class="muted">Nothing yet.</div>'}</div>`;
-  const catCard = `<div class="card"><div class="card-title">What I put in · ${rangeLabel}</div>${categoryBreakdown(inRange, 1)}</div>`;
+  const catCard = `<div class="card"><div class="card-title">What I put in · ${rangeLabel}</div>${categoryBreakdown(inRange, 1, false, 0, { label: 'Put in', period: r === 'month' ? { y, m: now.getMonth() } : 'all' })}</div>`;
   const actions = `<div class="house-actions">
       <button class="btn small-btn tall" type="button" id="addBizIn">${icon('plus', '#0A0A0A', 18)}Record profit share</button>
       <button class="btn btn-plain" type="button" id="addBizOut">Add money I put in</button>
@@ -1429,6 +1456,14 @@ function bind(r, tab, desk) {
   const fab = $('#fab'); if (fab) fab.onclick = () => openAdd('personal');
   $$('[data-month]').forEach((b) => { b.onclick = () => { shiftMonth(state.month, Number(b.dataset.month.split(':')[1])); render(); }; });
   bindEditLinks(tab);
+  $$('[data-catlink]').forEach((b) => { b.onclick = () => {
+    const id = b.dataset.catlink, p2 = state._catPeriod;
+    const month = p2 && p2 !== 'all' ? { y: p2.y, m: p2.m } : { y: 'all' };
+    const hist = { ...state.hist, q: '', pay: 'all', ...month };
+    if (id === '__house' || id === '__business') Object.assign(hist, { book: id.slice(2), cat: 'all' });
+    else Object.assign(hist, { book: 'all', cat: id });
+    state.hist = hist; location.hash = 'history';
+  }; });
   const cl = $('#cardLine'); if (cl) cl.onclick = () => { state.hist = { ...state.hist, pay: 'card', book: 'all', cat: 'all', q: '', y: state.month.y, m: state.month.m }; };
   if (desk && tab === 'home') bindQuick();
   if (tab === 'history') {

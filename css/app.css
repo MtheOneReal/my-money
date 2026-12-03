@@ -408,3 +408,23 @@ a.list-row { color: var(--text); font-weight: 400; }
 :lang(km) body { line-height: 1.45; }
 :lang(km) button, :lang(km) input, :lang(km) select { font-family: Inter, "Khmer App", "Kantumruy Pro", system-ui, sans-serif; }
 .lang-toggle { align-self: flex-end; background: var(--card); border: 1px solid var(--border); border-radius: 10px; height: 36px; padding: 0 14px; font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; }
+
+/* Category chart */
+.cat-viz { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 20px; }
+.donut { position: relative; width: 132px; height: 132px; flex: 0 0 132px; margin: 0 auto; }
+.donut svg { display: block; }
+.donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.donut-amt { font-size: 18px; font-weight: 700; letter-spacing: -0.4px; }
+.donut-lbl { font-size: 12px; color: var(--text-2); font-weight: 500; }
+.legend { flex: 1 1 230px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.leg-row { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 6px 4px; margin: 0 -4px; border-radius: 12px; color: var(--text); text-align: left; font: inherit; }
+button.leg-row { cursor: pointer; }
+button.leg-row:hover { background: var(--field); }
+.leg-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.leg-top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.leg-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.leg-amt { font-weight: 700; white-space: nowrap; }
+.leg-bot { display: flex; align-items: center; gap: 8px; }
+.leg-bar { flex: 1; height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; }
+.leg-bar span { display: block; height: 100%; border-radius: 3px; }
+.leg-pct { font-size: 12px; color: var(--text-2); font-weight: 600; min-width: 32px; text-align: right; }
