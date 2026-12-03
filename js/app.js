@@ -103,6 +103,8 @@ function icon(name, color = 'currentColor', size = 22) {
     house: '<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5"/>',
     subs: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/>',
     card: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
+    barchart: '<path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/>',
+    donut: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 4v4.5M19.5 15l-4.2-1.5"/>',
     business: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -458,11 +460,11 @@ function refreshSync() { const el = document.getElementById('sync'); if (el) el.
 
 function catTile(c, size = 40, iconSize = 20, radius = 12) {
   const col = catColor(c.color, isDark());
-  return `<span class="tile" style="width:${size}px;height:${size}px;border-radius:${radius}px;background:${col.tint}">${catIcon(c.icon, col.fg, iconSize)}</span>`;
+  return `<span class="tile" style="width:${size}px;height:${size}px;border-radius:${radius}px;background:${col.tint}">${catIcon(c.icon, col.ink, iconSize)}</span>`;
 }
 function catChip(c) {
   const col = catColor(c.color, isDark());
-  return `<span class="chip" style="background:${col.tint};color:${col.fg}"><span class="dot" style="background:${col.fg}"></span>${esc(c.name)}</span>`;
+  return `<span class="chip" style="background:${col.tint};color:${col.ink}"><span class="dot" style="background:${col.fg}"></span>${esc(c.name)}</span>`;
 }
 function amtHTML(e) { return e.type === 'income' ? `<span class="amt-in">+${usd(e.amountUSD)}</span>` : `−${usd(e.amountUSD)}`; }
 function amountSub(e) { return e.currency === 'KHR' ? `paid ${riel(e.amount)}` : ''; }
@@ -476,8 +478,14 @@ function monthSwitcher(id) {
 }
 function shiftMonth(obj, d) { const dt = new Date(obj.y, obj.m + d, 1); obj.y = dt.getFullYear(); obj.m = dt.getMonth(); }
 
-// Donut chart + list with icons, share bars and percentages.
+// Category chart: rounded donut or bars (switch saved per device), list with icons, bars and percentages.
 // period: { y, m } for a month, or 'all' — used when a category is tapped to open History.
+const chartType = () => { try { return localStorage.getItem('chart') === 'bar' ? 'bar' : 'donut'; } catch (e) { return 'donut'; } };
+function moneyParts(v) {
+  const s = v >= 10000 ? usd0(v) : usd(v);
+  const i = s.lastIndexOf('.');
+  return i > 0 ? `${s.slice(0, i)}<span class="cents">${s.slice(i)}</span>` : s;
+}
 function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {}) {
   let rows = byCategory(list, groupHouse);
   if (!rows.length) return '<div class="muted">No spending here yet.</div>';
@@ -488,26 +496,52 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {
   }
   const total = rows.reduce((t, r) => t + r.v, 0) || 1;
   const dark = isDark();
-  const R = 52, SW = 16, C = 2 * Math.PI * R;
-  const gap = rows.length > 1 ? 2.5 : 0;
-  let off = 0;
-  const arcs = rows.map((r) => {
-    const len = Math.max(0, (r.v / total) * C - gap);
-    const a = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${catColor(r.c.color, dark).fg}" stroke-width="${SW}" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"/>`;
-    off += (r.v / total) * C;
-    return a;
-  }).join('');
-  const centerAmt = total >= 10000 ? usd0(total) : usd(total);
-  const donut = `<div class="donut" role="img" aria-label="${esc(opts.label || 'Spent')} ${centerAmt}">
-      <svg viewBox="0 0 140 140" width="132" height="132" aria-hidden="true"><g transform="rotate(-90 70 70)"><circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--track)" stroke-width="${SW}"/>${arcs}</g></svg>
-      <div class="donut-center"><div class="donut-amt">${centerAmt}</div><div class="donut-lbl">${esc(opts.label || 'Spent')}</div></div>
+  const type = chartType();
+  const label = opts.label || 'Total';
+  const pctOf = (v) => Math.round(v / total * 100);
+
+  let chart;
+  if (type === 'donut') {
+    // Thick ring, rounded ends, small gaps between pieces
+    const R = 58, SW = 26, C = 2 * Math.PI * R;
+    const gap = rows.length > 1 ? 4 : 0;
+    let off = 0;
+    const segs = rows.map((r, i) => {
+      const share = (r.v / total) * C;
+      const len = rows.length > 1 ? Math.max(0.1, share - gap - SW) : C;
+      const startOff = rows.length > 1 ? off + (gap + SW) / 2 : 0;
+      off += share;
+      return `<circle class="seg" data-seg="${i}" cx="80" cy="80" r="${R}" fill="none" stroke="${catColor(r.c.color, dark).fg}" stroke-width="${SW}" stroke-linecap="${rows.length > 1 ? 'round' : 'butt'}" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-startOff).toFixed(2)}"/>`;
+    }).join('');
+    chart = `<div class="donut">
+      <svg viewBox="0 0 160 160" aria-hidden="true"><g transform="rotate(-90 80 80)">${segs}</g></svg>
+      <div class="donut-center" aria-live="polite">
+        <div class="donut-lbl" data-c="lbl">${esc(label)}</div>
+        <div class="donut-amt" data-c="amt">${moneyParts(total)}</div>
+        <div class="donut-pct" data-c="pct"></div>
+      </div>
     </div>`;
-  const legend = rows.map((r) => {
+  } else {
+    const max = Math.max(...rows.map((r) => r.v)) || 1;
+    chart = `<div class="bars">
+      <div class="bars-total"><span class="donut-lbl">${esc(label)}</span> <span class="donut-amt sm">${moneyParts(total)}</span></div>
+      <div class="bars-row">${rows.map((r, i) => {
+        const col = catColor(r.c.color, dark);
+        return `<div class="bar-col" data-seg="${i}">
+          <div class="bar-val">${r.v >= 1000 ? usd0(r.v) : usd(r.v).replace(/\.00$/, '')}</div>
+          <div class="bar-track"><div class="bar-fill" style="height:${Math.max(4, r.v / max * 100)}%;background:${col.fg}"></div></div>
+          <span class="tile" style="width:28px;height:28px;border-radius:9px;background:${col.tint}">${catIcon(r.c.icon, col.ink, 15)}</span>
+          <div class="bar-pct">${pctOf(r.v)}%</div>
+        </div>`;
+      }).join('')}</div>
+    </div>`;
+  }
+  const legend = rows.map((r, i) => {
     const col = catColor(r.c.color, dark);
-    const pct = Math.round(r.v / total * 100);
+    const pct = pctOf(r.v);
     const link = r.id !== '__others' ? `data-catlink="${r.id}"` : '';
-    return `<${link ? 'button type="button"' : 'div'} class="leg-row" ${link}>
-      <span class="tile" style="width:32px;height:32px;border-radius:10px;background:${col.tint}">${catIcon(r.c.icon, col.fg, 17)}</span>
+    return `<${link ? 'button type="button"' : 'div'} class="leg-row" data-leg="${i}" ${link}>
+      <span class="tile" style="width:32px;height:32px;border-radius:10px;background:${col.tint}">${catIcon(r.c.icon, col.ink, 17)}</span>
       <span class="leg-main">
         <span class="leg-top"><span class="leg-name">${esc(r.c.name)}</span><span class="leg-amt">${usd(r.v)}</span></span>
         <span class="leg-bot"><span class="leg-bar"><span style="width:${Math.max(2, pct)}%;background:${col.fg}"></span></span><span class="leg-pct">${pct}%</span></span>
@@ -515,7 +549,36 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {
     </${link ? 'button' : 'div'}>`;
   }).join('');
   state._catPeriod = opts.period || 'all';
-  return `<div class="cat-viz">${donut}<div class="legend">${legend}</div></div>`;
+  const data = esc(JSON.stringify(rows.map((r) => ({ n: r.c.name, v: usd(r.v), p: pctOf(r.v) }))));
+  return `<div class="chart-switch" role="group" aria-label="Chart type">
+      <button type="button" class="cs-btn" data-chart="bar" aria-pressed="${type === 'bar'}" aria-label="Bar chart">${icon('barchart', 'currentColor', 17)}</button>
+      <button type="button" class="cs-btn" data-chart="donut" aria-pressed="${type === 'donut'}" aria-label="Donut chart">${icon('donut', 'currentColor', 17)}</button>
+    </div>
+    <div class="cat-viz is-${type}" data-rows="${data}" data-total="${esc(moneyParts(total))}" data-label="${esc(label)}">${chart}<div class="legend">${legend}</div></div>`;
+}
+// Highlight one piece of the chart (hover on desktop, tap on phone); tap again to reset
+function bindCharts() {
+  $$('[data-chart]').forEach((b) => { b.onclick = () => { try { localStorage.setItem('chart', b.dataset.chart); } catch (e) {} render(); }; });
+  $$('.cat-viz').forEach((viz) => {
+    const rows = JSON.parse(viz.dataset.rows || '[]');
+    let locked = -1;
+    const show = (i) => {
+      viz.classList.toggle('focus', i >= 0);
+      viz.querySelectorAll('[data-seg]').forEach((s) => s.classList.toggle('on', Number(s.dataset.seg) === i));
+      viz.querySelectorAll('[data-leg]').forEach((s) => s.classList.toggle('on', Number(s.dataset.leg) === i));
+      const lbl = viz.querySelector('[data-c="lbl"]'); if (!lbl) return;
+      const amt = viz.querySelector('[data-c="amt"]'), pct = viz.querySelector('[data-c="pct"]');
+      if (i < 0) { lbl.textContent = tr(viz.dataset.label); amt.innerHTML = viz.dataset.total; pct.textContent = ''; }
+      else { lbl.textContent = tr(rows[i].n); amt.innerHTML = moneyParts(Number(rows[i].v.replace(/[^0-9.]/g, ''))); pct.textContent = rows[i].p + '%'; }
+    };
+    viz.querySelectorAll('[data-seg]').forEach((s) => {
+      const i = Number(s.dataset.seg);
+      s.addEventListener('mouseenter', () => { if (locked < 0) show(i); });
+      s.addEventListener('mouseleave', () => { if (locked < 0) show(-1); });
+      s.addEventListener('click', (ev) => { ev.stopPropagation(); locked = locked === i ? -1 : i; show(locked); });
+    });
+    viz.addEventListener('click', () => { if (locked >= 0) { locked = -1; show(-1); } });
+  });
 }
 
 function expenseRow(e, showAdded = false) {
@@ -565,7 +628,7 @@ function phoneHome() {
       ${cardLine(list)}
       ${nextRenewalLine()}
     </div>
-    <div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Spent', period: { y, m } })}</div>
+    <div class="card cat-card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Total spent', period: { y, m } })}</div>
     <div class="section">
       <div class="section-head"><span class="card-title">Recent</span><a href="#history">See all</a></div>
       ${recent.length ? `<div class="list">${recent.map((x) => expenseRow(x)).join('')}</div>` : `<div class="card empty">${state.loaded ? 'No expenses yet. Tap <b>+</b> to add your first one.' : 'Loading…'}</div>`}
@@ -663,7 +726,7 @@ function deskHome() {
     </div>
     <div class="desk-cols">
       <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
-      <div class="side-col">${deskQuickAdd()}<div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Spent', period: { y, m } })}</div></div>
+      <div class="side-col">${deskQuickAdd()}<div class="card cat-card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Total spent', period: { y, m } })}</div></div>
     </div>`;
 }
 
@@ -774,7 +837,7 @@ function houseScreen(desk) {
       <div class="muted">${first ? `Since ${fmtMonthShort(first)} · ` : ''}${plural(all.length, 'entry', 'entries')} · this month ${usd(thisMonth)}</div>
     </div>`;
   const yearsCard = `<div class="card"><div class="card-title">By year</div><div class="ybars">${bars}</div></div>`;
-  const catCard = `<div class="card"><div class="card-title">By category · ${rangeLabel}</div>${categoryBreakdown(inRange, 1, false, 0, { label: 'Spent', period: r === 'month' ? { y, m: now.getMonth() } : 'all' })}</div>`;
+  const catCard = `<div class="card cat-card"><div class="card-title">By category · ${rangeLabel}</div>${categoryBreakdown(inRange, 1, false, 0, { label: 'Total spent', period: r === 'month' ? { y, m: now.getMonth() } : 'all' })}</div>`;
   const actions = `<div class="house-actions">
       <a class="btn btn-plain" href="#history" id="seeHouse">See all house expenses</a>
       <a class="btn btn-plain dashed" href="#import" id="goImport">${icon('download', 'currentColor', 18)}Import past house expenses</a>
@@ -830,7 +893,7 @@ function businessScreen(desk) {
     ${years.length ? `<div class="ytable"><div class="yt-row yt-head"><span>Year</span><span>Put in</span><span>Got back</span><span>Net</span></div>
       ${years.map((k) => { const n = ym[k].got - ym[k].out; return `<div class="yt-row"><span>${k}</span><span>${usd(ym[k].out)}</span><span class="amt-in">${usd(ym[k].got)}</span><span class="${n >= 0 ? 'amt-in' : 'amt-neg'}">${n >= 0 ? '+' : '−'}${usd(Math.abs(n))}</span></div>`; }).join('')}</div>`
       : '<div class="muted">Nothing yet.</div>'}</div>`;
-  const catCard = `<div class="card"><div class="card-title">What I put in · ${rangeLabel}</div>${categoryBreakdown(inRange, 1, false, 0, { label: 'Put in', period: r === 'month' ? { y, m: now.getMonth() } : 'all' })}</div>`;
+  const catCard = `<div class="card cat-card"><div class="card-title">What I put in · ${rangeLabel}</div>${categoryBreakdown(inRange, 1, false, 0, { label: 'Put in', period: r === 'month' ? { y, m: now.getMonth() } : 'all' })}</div>`;
   const actions = `<div class="house-actions">
       <button class="btn small-btn tall" type="button" id="addBizIn">${icon('plus', '#0A0A0A', 18)}Record profit share</button>
       <button class="btn btn-plain" type="button" id="addBizOut">Add money I put in</button>
@@ -1063,7 +1126,7 @@ function addScreen() {
   const catBtns = shown.map((c) => {
     const col = catColor(c.color, dark);
     const sel = c.id === f.categoryId;
-    return `<button type="button" class="cat-btn ${sel ? 'sel' : ''}" data-cat="${c.id}" aria-pressed="${sel}">${catIcon(c.icon, sel ? 'currentColor' : col.fg, 22)}<span>${esc(c.name)}</span></button>`;
+    return `<button type="button" class="cat-btn ${sel ? 'sel' : ''}" data-cat="${c.id}" aria-pressed="${sel}">${catIcon(c.icon, sel ? 'currentColor' : col.ink, 22)}<span>${esc(c.name)}</span></button>`;
   }).join('');
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) =>
     k === 'del' ? `<button type="button" class="key" data-key="del" aria-label="Delete digit">${icon('back', 'currentColor', 24)}</button>`
@@ -1239,7 +1302,7 @@ function categoriesScreen() {
   const rows = list.map((c) => {
     const col = catColor(c.color, dark);
     return `<div class="cat-edit ${c.hidden ? 'is-hidden' : ''} ${ed && ed.id === c.id ? 'editing' : ''}">
-      <span class="tile" style="width:36px;height:36px;border-radius:11px;background:${col.tint}">${catIcon(c.icon, col.fg, 18)}</span>
+      <span class="tile" style="width:36px;height:36px;border-radius:11px;background:${col.tint}">${catIcon(c.icon, col.ink, 18)}</span>
       <button type="button" class="cat-name" data-editcat="${c.id}">${esc(c.name)}${c.kind === 'income' ? ' <span class="muted">· money in</span>' : ''}${c.hidden ? ' <span class="muted">· hidden</span>' : ''}</button>
       <button type="button" class="mini show" data-editcat="${c.id}" aria-label="Edit ${esc(c.name)}">${icon('edit', 'currentColor', 15)}</button>
       <button type="button" class="mini show" data-hide="${c.id}" aria-label="${c.hidden ? 'Show category' : 'Hide category'}" title="${c.hidden ? 'Hidden. Click to show' : 'Hide'}">${icon(c.hidden ? 'eyeoff' : 'eye', 'currentColor', 16)}</button>
@@ -1248,7 +1311,7 @@ function categoriesScreen() {
 
   const picker = (n) => `
       <div class="field"><span>Colour</span><div class="swatches">${Object.keys(COLORS).map((k) => `<button type="button" class="swatch ${n.color === k ? 'sel' : ''}" data-ncolor="${k}" style="background:${catColor(k, dark).fg}" aria-label="${k}" aria-pressed="${n.color === k}"></button>`).join('')}</div></div>
-      <div class="field"><span>Icon</span><div class="icon-pick">${Object.keys(ICONS).map((k) => `<button type="button" class="icon-btn ${n.icon === k ? 'sel' : ''}" data-nicon="${k}" aria-label="${k}" aria-pressed="${n.icon === k}">${catIcon(k, n.icon === k ? 'currentColor' : catColor(n.color, dark).fg, 20)}</button>`).join('')}</div></div>`;
+      <div class="field"><span>Icon</span><div class="icon-pick">${Object.keys(ICONS).map((k) => `<button type="button" class="icon-btn ${n.icon === k ? 'sel' : ''}" data-nicon="${k}" aria-label="${k}" aria-pressed="${n.icon === k}">${catIcon(k, n.icon === k ? 'currentColor' : catColor(n.color, dark).ink, 20)}</button>`).join('')}</div></div>`;
 
   let form;
   if (ed) {
@@ -1456,6 +1519,7 @@ function bind(r, tab, desk) {
   const fab = $('#fab'); if (fab) fab.onclick = () => openAdd('personal');
   $$('[data-month]').forEach((b) => { b.onclick = () => { shiftMonth(state.month, Number(b.dataset.month.split(':')[1])); render(); }; });
   bindEditLinks(tab);
+  bindCharts();
   $$('[data-catlink]').forEach((b) => { b.onclick = () => {
     const id = b.dataset.catlink, p2 = state._catPeriod;
     const month = p2 && p2 !== 'all' ? { y: p2.y, m: p2.m } : { y: 'all' };

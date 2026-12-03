@@ -42,7 +42,7 @@ const KM = {
   'In riel': 'ជារៀល',
 
   // Home
-  'Spent this month': 'ចំណាយខែនេះ', 'Spent': 'ចំណាយ', 'Put in': 'ដាក់ចូល', 'By category': 'តាមប្រភេទ', 'Recent': 'ថ្មីៗ', 'Recent expenses': 'ចំណាយថ្មីៗ',
+  'Spent this month': 'ចំណាយខែនេះ', 'Spent': 'ចំណាយ', 'Total spent': 'ចំណាយសរុប', 'Total': 'សរុប', 'Chart type': 'ប្រភេទក្រាហ្វ', 'Bar chart': 'ក្រាហ្វរបារ', 'Donut chart': 'ក្រាហ្វរង្វង់', 'Put in': 'ដាក់ចូល', 'By category': 'តាមប្រភេទ', 'Recent': 'ថ្មីៗ', 'Recent expenses': 'ចំណាយថ្មីៗ',
   'See all': 'មើលទាំងអស់', 'business not counted': 'មិនរាប់អាជីវកម្ម', 'No spending here yet.': 'មិនទាន់មានចំណាយនៅឡើយ។',
   'No expenses yet. Tap': 'មិនទាន់មានចំណាយ។ ចុច', 'to add your first one.': 'ដើម្បីបន្ថែមលើកដំបូង។',
   'Previous month': 'ខែមុន', 'Next month': 'ខែបន្ទាប់', 'Quick add': 'បន្ថែមរហ័ស', 'Save · Enter ↵': 'រក្សាទុក · Enter ↵',

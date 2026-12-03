@@ -1,24 +1,26 @@
 // Category defaults, colours and icons.
 
 // Colour keys -> [light fg, light tint, dark fg, dark tint]
+// Fresh palette. Each colour: [light chart, light ink, light tint, dark chart, dark ink, dark tint]
+// chart = bright colour for charts and dots; ink = deeper shade for icons and text; tint = soft background
 export const COLORS = {
-  indigo: ['#4338CA', '#EEEDFB', '#8B87F5', '#24233F'],
-  brown:  ['#8B5E3C', '#F4EEE9', '#C49A6C', '#2C241D'],
-  teal:   ['#0F9488', '#E6F4F2', '#2DD4BF', '#13302C'],
-  amber:  ['#B45309', '#FDF1E3', '#F5A524', '#30260F'],
-  pink:   ['#DB2777', '#FCE8F1', '#F472B6', '#35182A'],
-  rose:   ['#BE123C', '#FDECEF', '#FB7185', '#36161E'],
-  green:  ['#15803D', '#E8F6EC', '#4ADE80', '#15291C'],
-  gray:   ['#5B6470', '#EEF0F3', '#9AA1AB', '#232528'],
-  violet: ['#6D28D9', '#F1ECFB', '#A78BFA', '#261E3A'],
-  blue:   ['#1D4ED8', '#E8F1FC', '#60A5FA', '#16243A'],
-  slate:  ['#334155', '#E2E8F0', '#CBD5E1', '#262B33'],
-  fuchsia: ['#A21CAF', '#FAE8FF', '#E879F9', '#33163A']
+  indigo:  ['#FF7A2F', '#C2410C', '#FFEDE2', '#FF8B4A', '#FFC09A', '#3A2216'],
+  brown:   ['#C98A4B', '#8A5A26', '#F7EDE2', '#D9A066', '#EBCBA8', '#30251B'],
+  teal:    ['#29B6F6', '#0A6FA3', '#E2F4FE', '#4CC3F7', '#A3DFFB', '#122B38'],
+  amber:   ['#FFB020', '#946000', '#FFF4DC', '#FFC046', '#FFDB8F', '#33290F'],
+  pink:    ['#FF5D9E', '#C2185B', '#FFE8F2', '#FF77AE', '#FFB3D1', '#3A1828'],
+  rose:    ['#F2496B', '#B5173A', '#FEE7EC', '#F76683', '#FAA9B9', '#3A1720'],
+  green:   ['#3CCB5A', '#1E7A2E', '#E5F8E9', '#4ADE68', '#A6F0B5', '#15301B'],
+  gray:    ['#A3AAB4', '#5B6470', '#EEF0F3', '#8D949E', '#C2C8D0', '#232528'],
+  violet:  ['#8B5CF6', '#5B33C9', '#EEE9FF', '#A280FA', '#CDBBFD', '#261E3A'],
+  blue:    ['#3B82F6', '#1D4ED8', '#E6EEFF', '#5B95F8', '#A9C6FC', '#16243A'],
+  slate:   ['#3B6BF5', '#2346B8', '#E7EDFF', '#6A8EF8', '#B4C6FC', '#1A2340'],
+  fuchsia: ['#1FC7A5', '#0B7A64', '#DDF7F1', '#3DD6B6', '#9EEBDB', '#11302A']
 };
 
 export function catColor(key, dark) {
   const c = COLORS[key] || COLORS.gray;
-  return dark ? { fg: c[2], tint: c[3] } : { fg: c[0], tint: c[1] };
+  return dark ? { fg: c[3], ink: c[4], tint: c[5] } : { fg: c[0], ink: c[1], tint: c[2] };
 }
 
 export const ICONS = {
