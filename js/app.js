@@ -142,7 +142,7 @@ if (!configured) {
 // PWA: service worker + install prompt
 // =====================================================================
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
 }
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; if (state.user && currentRoute().name === 'settings') render(); });
@@ -519,7 +519,8 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {
       const col = catColor(r.c.color, dark).fg;
       let d;
       // Small slices get smaller corners so they never spill into the next slice
-      const k = rows.length === 1 ? K : Math.max(0.6, Math.min(K, (sweep * RI - GAP) / 2 - 0.5));
+      // Thin slices become fully round pills (corner = half their width) so they never spill into neighbours
+      const k = rows.length === 1 ? K : Math.max(1.5, Math.min(K, (sweep * RI - GAP) / 2));
       if (rows.length === 1) {
         const ro = RO - K, ri = RI + K;
         d = `M ${CX - ro} ${CX} a ${ro} ${ro} 0 1 0 ${ro * 2} 0 a ${ro} ${ro} 0 1 0 ${-ro * 2} 0 Z M ${CX - ri} ${CX} a ${ri} ${ri} 0 1 1 ${ri * 2} 0 a ${ri} ${ri} 0 1 1 ${-ri * 2} 0 Z`;
