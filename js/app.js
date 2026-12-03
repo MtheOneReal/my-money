@@ -518,12 +518,14 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {
       const mid = a0 + sweep / 2;
       const col = catColor(r.c.color, dark).fg;
       let d;
+      // Small slices get smaller corners so they never spill into the next slice
+      const k = rows.length === 1 ? K : Math.max(0.6, Math.min(K, (sweep * RI - GAP) / 2 - 0.5));
       if (rows.length === 1) {
         const ro = RO - K, ri = RI + K;
         d = `M ${CX - ro} ${CX} a ${ro} ${ro} 0 1 0 ${ro * 2} 0 a ${ro} ${ro} 0 1 0 ${-ro * 2} 0 Z M ${CX - ri} ${CX} a ${ri} ${ri} 0 1 1 ${ri * 2} 0 a ${ri} ${ri} 0 1 1 ${-ri * 2} 0 Z`;
       } else {
-        const ro = RO - K, ri = RI + K;
-        const io = (GAP / 2 + K) / ro, ii = (GAP / 2 + K) / ri; // keep gap edges parallel
+        const ro = RO - k, ri = RI + k;
+        const io = (GAP / 2 + k) / ro, ii = (GAP / 2 + k) / ri; // keep gap edges parallel
         const s0 = a0 + Math.min(io, sweep / 2), e0 = a1 - Math.min(io, sweep / 2);
         const s1 = a0 + Math.min(ii, sweep / 2), e1 = a1 - Math.min(ii, sweep / 2);
         const large0 = e0 - s0 > Math.PI ? 1 : 0, large1 = e1 - s1 > Math.PI ? 1 : 0;
@@ -533,7 +535,7 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {
       const [tx, ty] = [Math.cos(mid) * 6, Math.sin(mid) * 6];
       const [px, py] = pt(RO + 2, mid);
       a0 = a1;
-      return `<path class="seg" data-seg="${i}" data-tx="${(px / 2).toFixed(1)}" data-ty="${(py / 2).toFixed(1)}" style="--tx:${tx.toFixed(1)}px;--ty:${ty.toFixed(1)}px" d="${d}" fill="${col}" stroke="${col}" stroke-width="${K * 2}" stroke-linejoin="round" fill-rule="evenodd"/>`;
+      return `<path class="seg" data-seg="${i}" data-tx="${(px / 2).toFixed(1)}" data-ty="${(py / 2).toFixed(1)}" style="--tx:${tx.toFixed(1)}px;--ty:${ty.toFixed(1)}px" d="${d}" fill="${col}" stroke="${col}" stroke-width="${k * 2}" stroke-linejoin="round" fill-rule="evenodd"/>`;
     }).join('');
     chart = `<div class="donut">
       <svg viewBox="0 0 200 200" aria-hidden="true">${segs}</svg>
