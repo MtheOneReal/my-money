@@ -392,3 +392,5 @@ a.list-row { color: var(--text); font-weight: 400; }
 .cat-edit.editing { background: var(--green-tint); margin: 0 -16px; padding: 0 16px; }
 .danger-btn { background: var(--danger); color: #FFFFFF; }
 .danger-link { color: var(--danger); display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 8px 0; }
+.exp-added { font-size: 11px; color: var(--text-2); opacity: 0.85; }
+.table td.small-td { font-size: 12px; }

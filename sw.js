@@ -1,6 +1,6 @@
 // Service worker: lets the app open offline and be installed.
 // Network first (so updates show right away), cached copy when offline.
-const CACHE = 'expenses-v12';
+const CACHE = 'expenses-v13';
 const CORE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/cats.js', 'js/io.js', 'js/config.js',
   'vendor/firebase-13.4.0.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 

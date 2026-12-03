@@ -48,6 +48,14 @@ function shortDay(d) {
   if (diff === -1) return 'Tomorrow';
   return d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined }).replace(',', '');
 }
+function addedLabel(ms) {
+  const d = new Date(ms);
+  const t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const day = -daysUntil(d);
+  if (day === 0) return `today ${t}`;
+  if (day === 1) return `yesterday ${t}`;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined }) + ' ' + t;
+}
 function inDays(n) { return n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`; }
 
 function toast(msg) {
@@ -464,12 +472,12 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0) {
   return `<div class="stack-bar">${bar}</div><div class="cat-grid ${cols === 1 ? 'one' : ''}">${list2}</div>`;
 }
 
-function expenseRow(e) {
+function expenseRow(e, showAdded = false) {
   const c = cat(e.categoryId);
   const sub = [e.book !== 'personal' ? bookLabel(e.book) : '', e.note ? esc(c.name) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
   return `<button class="exp-row" type="button" data-edit="${e.id}">
     ${catTile(c, 40, 20, 12)}
-    <span class="grow"><span class="exp-title">${esc(e.note || c.name)}</span>${sub ? `<span class="exp-sub">${sub}</span>` : ''}</span>
+    <span class="grow"><span class="exp-title">${esc(e.note || c.name)}</span>${sub ? `<span class="exp-sub">${sub}</span>` : ''}${showAdded ? `<span class="exp-added">Added ${addedLabel(e.created)}</span>` : ''}</span>
     <span class="exp-amt">${amtHTML(e)}</span>
   </button>`;
 }
@@ -551,7 +559,7 @@ function bindQuick() {
 }
 function deskTable(list, withDate, withActions) {
   if (!list.length) return `<div class="empty pad">${state.loaded ? 'No expenses here.' : 'Loading…'}</div>`;
-  const head = `<tr>${withDate ? '<th>Date</th>' : ''}<th>Note</th><th>Category</th>${withActions ? '<th>Book</th>' : ''}<th class="r">Amount</th>${withActions ? '<th></th>' : ''}</tr>`;
+  const head = `<tr>${withDate ? '<th>Date</th>' : ''}<th>Note</th><th>Category</th>${withActions ? '<th>Book</th><th>Added</th>' : ''}<th class="r">Amount</th>${withActions ? '<th></th>' : ''}</tr>`;
   const row = (e) => {
     const c = cat(e.categoryId);
     const sub = [!withActions && e.book !== 'personal' ? bookLabel(e.book) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
@@ -559,7 +567,7 @@ function deskTable(list, withDate, withActions) {
       ${withDate ? `<td class="muted">${shortDay(e.date)}</td>` : ''}
       <td class="strong">${esc(e.note || c.name)}${sub ? `<div class="exp-sub">${sub}</div>` : ''}</td>
       <td>${catChip(c)}</td>
-      ${withActions ? `<td class="muted">${bookLabel(e.book)}</td>` : ''}
+      ${withActions ? `<td class="muted">${bookLabel(e.book)}</td><td class="muted small-td">${addedLabel(e.created)}</td>` : ''}
       <td class="r strong">${amtHTML(e)}</td>
       ${withActions ? `<td class="r actions"><button type="button" class="mini" data-edit="${e.id}" aria-label="Edit">${icon('edit', 'currentColor', 15)}</button><button type="button" class="mini danger" data-del="${e.id}" aria-label="Delete">${icon('trash', 'currentColor', 15)}</button></td>` : ''}
     </tr>`;
@@ -567,7 +575,7 @@ function deskTable(list, withDate, withActions) {
   let body = '';
   if (withActions) {
     groupByDay(list).forEach((g) => {
-      body += `<tr class="group"><td colspan="5"><span>${dayLabel(g.date)}</span><span>${usd(sum(g.items))}</span></td></tr>`;
+      body += `<tr class="group"><td colspan="6"><span>${dayLabel(g.date)}</span><span>${usd(sum(g.items))}</span></td></tr>`;
       body += g.items.map(row).join('');
     });
   } else body = list.map(row).join('');
@@ -658,7 +666,7 @@ function phoneHistoryBody() {
     groupByDay(list).map((g) => `
     <div class="section">
       <div class="day-head"><span>${dayLabel(g.date)}</span><span>${usd(sum(g.items))}</span></div>
-      <div class="list">${g.items.map(expenseRow).join('')}</div>
+      <div class="list">${g.items.map((x) => expenseRow(x, true)).join('')}</div>
     </div>`).join('');
 }
 function phoneHistory() {
