@@ -38,6 +38,18 @@ export const ICONS = {
   coins: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
   scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.1 8.1L20 20M8.1 15.9L20 4"/>',
   income: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  sprout: '<path d="M12 21v-9"/><path d="M12 12C12 8 9 5 4 5c0 4 3 7 8 7z"/><path d="M12 14c0-3.5 2.5-6 7-6 0 3.5-2.5 6-7 6z"/>',
+  tree: '<path d="M12 22v-5M9 22h6"/><path d="M12 2a5 5 0 0 0-4.8 6.4A4.5 4.5 0 0 0 8.5 17h7a4.5 4.5 0 0 0 1.3-8.6A5 5 0 0 0 12 2z"/>',
+  flower: '<circle cx="12" cy="7" r="3"/><path d="M12 10v11M12 17c-3 0-5-2-5-4 3 0 5 2 5 4zM12 19c3 0 5-2 5-4-3 0-5 2-5 4z"/>',
+  cow: '<path d="M6 6C4 6 3 5 3 3M18 6c2 0 3-1 3-3"/><path d="M6 6h12v5a6 6 0 0 1-12 0z"/><rect x="8.5" y="13" width="7" height="5" rx="2.5"/><path d="M9.5 9h.01M14.5 9h.01"/>',
+  pig: '<circle cx="12" cy="13" r="7"/><ellipse cx="12" cy="15" rx="3" ry="2"/><path d="M11 15h.01M13 15h.01M9 10.5h.01M15 10.5h.01M7.5 7.5L5 3l4.5 2.5M16.5 7.5L19 3l-4.5 2.5"/>',
+  egg: '<path d="M12 3c-3.5 0-6 5.5-6 10a6 6 0 0 0 12 0c0-4.5-2.5-10-6-10z"/>',
+  fish: '<path d="M2 12c3-5 9-6 13-3l5-3v12l-5-3c-4 3-10 2-13-3z"/><path d="M7.5 11h.01"/>',
+  water: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M9 14a3 3 0 0 0 3 3"/>',
+  feed: '<path d="M9 3h6l-1 4h-4z"/><path d="M10 7c-4 2-5 6-5 9a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4c0-3-1-7-5-9"/><path d="M10 14h4"/>',
+  shovel: '<path d="M15 3l6 6M18 6l-8 8"/><path d="M10 14l-3-3-3.5 3.5c-1.2 2.3-.4 5.2 2.3 6.2 2 .7 4-.3 5.2-1.9L12 17z"/>',
+  seed: '<path d="M12 3c4 3 6 7 6 10a6 6 0 0 1-12 0c0-3 2-7 6-10z"/><path d="M12 9v10"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   caretaker: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'
 };
 
@@ -63,6 +75,8 @@ export const DEFAULT_CATEGORIES = [
   { id: 'h-utilities', book: 'house', name: 'Utilities', color: 'teal', icon: 'utilities', order: 3 },
   { id: 'h-supplies', book: 'house', name: 'Daily supplies', color: 'pink', icon: 'supplies', order: 4 },
   { id: 'h-caretaker', book: 'house', name: 'Caretaker / help', color: 'brown', icon: 'caretaker', order: 5 },
+  { id: 'h-plants', book: 'house', name: 'Plants', color: 'green', icon: 'sprout', order: 5.5 },
+  { id: 'h-livestock', book: 'house', name: 'Livestock', color: 'brown', icon: 'cow', order: 5.6 },
   { id: 'h-other', book: 'house', name: 'Other', color: 'gray', icon: 'other', order: 6 },
   { id: 'b-profit', book: 'business', name: 'Profit share', color: 'green', icon: 'income', order: 1, kind: 'income' },
   { id: 'b-capital', book: 'business', name: 'Capital', color: 'indigo', icon: 'coins', order: 2 },
