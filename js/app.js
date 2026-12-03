@@ -745,8 +745,11 @@ function deskHome() {
       <a class="card stat link-card" href="#business"><div class="label">Business this month · included</div><div class="stat-num">${usd(sum(biz))}</div><div class="muted">Got back ${usd(received(biz))} this month</div></a>
     </div>
     <div class="desk-cols">
-      <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
-      <div class="side-col">${deskQuickAdd()}<div class="card cat-card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Total spent', period: { y, m } })}</div></div>
+      <div class="col-main">
+        <div class="card cat-card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Total spent', period: { y, m } })}</div>
+        <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
+      </div>
+      <div class="side-col">${deskQuickAdd()}</div>
     </div>`;
 }
 
