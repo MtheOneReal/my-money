@@ -511,15 +511,30 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {
     // Thick ring of flat pieces with straight edges, small gaps and slightly rounded corners
     const CX = 100, RO = 94, RI = 58, K = 9, GAP = 3; // outer/inner radius, corner radius, gap (px)
     const pt = (r, a) => [CX + r * Math.cos(a), CX + r * Math.sin(a)];
+    // Tiny slices get a minimum size (a round pill) so they stay visible; the big slices give up that room.
+    // Amounts and % in the legend stay exact.
+    const PILL = 14, TAU = Math.PI * 2;
+    const minSw = (PILL + GAP) / RI;
+    const natural = rows.map((r) => (r.v / total) * TAU);
+    const isPill = natural.map((sw) => rows.length > 1 && sw < minSw);
+    const pillTotal = isPill.filter(Boolean).length * minSw;
+    const bigNatural = natural.reduce((t, sw, i) => t + (isPill[i] ? 0 : sw), 0) || 1;
+    const sweeps = natural.map((sw, i) => isPill[i] ? minSw : sw * (TAU - pillTotal) / bigNatural);
     let a0 = -Math.PI / 2;
     const segs = rows.map((r, i) => {
-      const sweep = (r.v / total) * Math.PI * 2;
+      const sweep = sweeps[i];
       const a1 = a0 + sweep;
       const mid = a0 + sweep / 2;
       const col = catColor(r.c.color, dark).fg;
+      if (isPill[i]) {
+        const [x0, y0] = pt(RI + PILL / 2, mid), [x1, y1] = pt(RO - PILL / 2, mid);
+        const [tx, ty] = [Math.cos(mid) * 6, Math.sin(mid) * 6];
+        const [px, py] = pt(RO + 2, mid);
+        a0 = a1;
+        return `<path class="seg" data-seg="${i}" data-tx="${(px / 2).toFixed(1)}" data-ty="${(py / 2).toFixed(1)}" style="--tx:${tx.toFixed(1)}px;--ty:${ty.toFixed(1)}px" d="M ${x0.toFixed(2)} ${y0.toFixed(2)} L ${x1.toFixed(2)} ${y1.toFixed(2)}" fill="none" stroke="${col}" stroke-width="${PILL}" stroke-linecap="round"/>`;
+      }
       let d;
-      // Small slices get smaller corners so they never spill into the next slice
-      // Thin slices become fully round pills (corner = half their width) so they never spill into neighbours
+      // Slices just above pill size get slightly smaller corners so they never spill into neighbours
       const k = rows.length === 1 ? K : Math.max(1.5, Math.min(K, (sweep * RI - GAP) / 2));
       if (rows.length === 1) {
         const ro = RO - K, ri = RI + K;
