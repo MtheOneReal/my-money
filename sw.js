@@ -1,8 +1,8 @@
 // Service worker: lets the app open offline and be installed.
 // Network first (so updates show right away), cached copy when offline.
-const CACHE = 'expenses-v14';
-const CORE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/cats.js', 'js/io.js', 'js/config.js',
-  'vendor/firebase-13.4.0.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+const CACHE = 'expenses-v15';
+const CORE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/cats.js', 'js/io.js', 'js/i18n.js', 'js/config.js',
+  'vendor/firebase-13.4.0.js', 'fonts/kantumruy-pro-khmer-400-normal.woff2', 'fonts/kantumruy-pro-khmer-600-normal.woff2', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));

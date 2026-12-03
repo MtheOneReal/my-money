@@ -1,0 +1,258 @@
+// English / Khmer. English is written in the app itself; this file turns it into Khmer.
+// Language is saved per device.
+
+export function getLang() { try { return localStorage.getItem('lang') === 'km' ? 'km' : 'en'; } catch (e) { return 'en'; } }
+export function setLang(l) { try { localStorage.setItem('lang', l); } catch (e) {} document.documentElement.lang = l === 'km' ? 'km' : 'en'; }
+document.documentElement.lang = getLang() === 'km' ? 'km' : 'en';
+
+// ---------- Dates (Khmer names written out so every phone shows them the same) ----------
+const MONTHS_EN_S = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_EN_L = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS_KM = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'];
+const DAYS_KM = ['អាទិត្យ', 'ចន្ទ', 'អង្គារ', 'ពុធ', 'ព្រហស្បតិ៍', 'សុក្រ', 'សៅរ៍'];
+
+// "Thu Dec 3" (+ ", 2025" when not this year)
+export function fmtDay(d, withWeekday = true) {
+  const yr = d.getFullYear() !== new Date().getFullYear();
+  if (getLang() === 'km') return `${withWeekday ? DAYS_KM[d.getDay()] + ' ' : ''}${d.getDate()} ${MONTHS_KM[d.getMonth()]}${yr ? ' ' + d.getFullYear() : ''}`;
+  return `${withWeekday ? DAYS_EN[d.getDay()] + ' ' : ''}${MONTHS_EN_S[d.getMonth()]} ${d.getDate()}${yr ? ', ' + d.getFullYear() : ''}`;
+}
+// "1 Dec" style used for "Added" (+ year when not this year)
+export function fmtDayShort(d) {
+  const yr = d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '';
+  return getLang() === 'km' ? `${d.getDate()} ${MONTHS_KM[d.getMonth()]}${yr}` : `${d.getDate()} ${MONTHS_EN_S[d.getMonth()]}${yr}`;
+}
+export function fmtMonth(y, m) { return getLang() === 'km' ? `${MONTHS_KM[m]} ${y}` : `${MONTHS_EN_L[m]} ${y}`; }
+export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.getMonth()]} ${d.getFullYear()}` : `${MONTHS_EN_S[d.getMonth()]} ${d.getFullYear()}`; }
+
+// ---------- Exact phrases ----------
+const KM = {
+  // Navigation
+  'Home': 'ទំព័រដើម', 'History': 'ប្រវត្តិ', 'House': 'ផ្ទះ', 'Business': 'អាជីវកម្ម', 'Projects': 'គម្រោង',
+  'Subscriptions': 'ការជាវ', 'Settings': 'ការកំណត់', 'My Expenses': 'ចំណាយរបស់ខ្ញុំ', 'Add expense': 'បន្ថែមចំណាយ',
+  'Synced': 'បានធ្វើសមកាលកម្ម', 'Connecting…': 'កំពុងភ្ជាប់…', 'Offline': 'គ្មានអ៊ីនធឺណិត', 'changes sync later': 'នឹងធ្វើសមកាលកម្មពេលក្រោយ',
+  'Loading…': 'កំពុងផ្ទុក…', 'Loading\u2026': 'កំពុងផ្ទុក…',
+
+  // Books, payments, currency
+  'Personal': 'ផ្ទាល់ខ្លួន', 'All books': 'គ្រប់ផ្នែក', 'Book': 'ផ្នែក', 'Which book': 'ផ្នែកណា',
+  'Cash': 'សាច់ប្រាក់', 'Bank': 'ធនាគារ', 'Credit card': 'កាតឥណទាន', 'Paid with': 'បង់ដោយ', 'Any payment': 'គ្រប់ការបង់ប្រាក់',
+  'On credit card this month': 'បង់ដោយកាតឥណទានខែនេះ',
+  'USD $': 'USD $', 'Riel ៛': 'រៀល ៛', 'Riel': 'រៀល', 'Currency': 'រូបិយប័ណ្ណ', 'Main currency': 'រូបិយប័ណ្ណគោល',
+  'In riel': 'ជារៀល',
+
+  // Home
+  'Spent this month': 'ចំណាយខែនេះ', 'By category': 'តាមប្រភេទ', 'Recent': 'ថ្មីៗ', 'Recent expenses': 'ចំណាយថ្មីៗ',
+  'See all': 'មើលទាំងអស់', 'business not counted': 'មិនរាប់អាជីវកម្ម', 'No spending here yet.': 'មិនទាន់មានចំណាយនៅឡើយ។',
+  'No expenses yet. Tap': 'មិនទាន់មានចំណាយ។ ចុច', 'to add your first one.': 'ដើម្បីបន្ថែមលើកដំបូង។',
+  'Previous month': 'ខែមុន', 'Next month': 'ខែបន្ទាប់', 'Quick add': 'បន្ថែមរហ័ស', 'Save · Enter ↵': 'រក្សាទុក · Enter ↵',
+  'Note (optional)': 'កំណត់ចំណាំ (មិនចាំបាច់)', 'Type an amount first.': 'សូមវាយចំនួនទឹកប្រាក់ជាមុនសិន។',
+  'Subscriptions this month': 'ការជាវខែនេះ', 'None added yet': 'មិនទាន់បានបន្ថែម',
+  'House this month · included': 'ផ្ទះខែនេះ · រួមបញ្ចូល', 'Business this month · included': 'អាជីវកម្មខែនេះ · រួមបញ្ចូល',
+  'Personal + House · USD': 'ផ្ទាល់ខ្លួន + ផ្ទះ · USD',
+
+  // Dates
+  'Today': 'ថ្ងៃនេះ', 'Yesterday': 'ម្សិលមិញ', 'Tomorrow': 'ថ្ងៃស្អែក', 'today': 'ថ្ងៃនេះ', 'tomorrow': 'ថ្ងៃស្អែក',
+  'All time': 'គ្រប់ពេល', 'This month': 'ខែនេះ', 'all time': 'គ្រប់ពេល', 'this month': 'ខែនេះ', 'Date': 'កាលបរិច្ឆេទ',
+  'Change date': 'ប្តូរកាលបរិច្ឆេទ', 'Month': 'ខែ', 'Year': 'ឆ្នាំ', 'Period': 'រយៈពេល',
+
+  // History
+  'Search notes': 'ស្វែងរកកំណត់ចំណាំ', 'All categories': 'គ្រប់ប្រភេទ', 'spent': 'ចំណាយ', 'received': 'ទទួលបាន',
+  'No expenses match.': 'រកមិនឃើញចំណាយ។', 'No expenses here.': 'មិនមានចំណាយនៅទីនេះ។', 'Note': 'កំណត់ចំណាំ', 'Category': 'ប្រភេទ',
+  'Amount': 'ចំនួនទឹកប្រាក់', 'Added': 'បានបន្ថែម', 'Edit': 'កែ', 'Delete': 'លុប',
+  'Click a row to edit it. Hover a row to delete it.': 'ចុចលើជួរដើម្បីកែ។ ដាក់កណ្ដុរលើជួរដើម្បីលុប។',
+  'subscription': 'ការជាវ',
+
+  // Add / edit expense
+  'Close': 'បិទ', 'Delete expense': 'លុបចំណាយ', 'Delete digit': 'លុបលេខ', 'Add a note (optional)': 'បន្ថែមកំណត់ចំណាំ (មិនចាំបាច់)',
+  'Save expense': 'រក្សាទុកចំណាយ', 'Save changes': 'រក្សាទុកការកែប្រែ', 'Save profit share': 'រក្សាទុកចំណែកប្រាក់ចំណេញ',
+  'Money in · profit share': 'ប្រាក់ចូល · ចំណែកប្រាក់ចំណេញ', 'Pick a category.': 'សូមជ្រើសរើសប្រភេទ។',
+
+  // House
+  'Homeland house': 'ផ្ទះនៅស្រុកកំណើត', 'Add house expense': 'បន្ថែមចំណាយផ្ទះ', 'By year': 'តាមឆ្នាំ',
+  'See all house expenses': 'មើលចំណាយផ្ទះទាំងអស់', 'Import past house expenses': 'នាំចូលចំណាយផ្ទះពីមុន',
+  'Add or import house expenses to see the years.': 'បន្ថែម ឬនាំចូលចំណាយផ្ទះ ដើម្បីមើលតាមឆ្នាំ។',
+
+  // Business
+  'My own money in the suits business': 'ប្រាក់ផ្ទាល់ខ្លួនរបស់ខ្ញុំក្នុងអាជីវកម្មឈុតបុរស', 'Add business entry': 'បន្ថែមក្នុងអាជីវកម្ម',
+  'Put in': 'ដាក់ចូល', 'Got back': 'ទទួលវិញ', 'Net': 'សុទ្ធ', 'Record profit share': 'កត់ត្រាចំណែកប្រាក់ចំណេញ',
+  'Add money I put in': 'បន្ថែមប្រាក់ដែលខ្ញុំដាក់ចូល', 'See all business entries': 'មើលទិន្នន័យអាជីវកម្មទាំងអស់',
+  'Nothing yet.': 'មិនទាន់មាន។', 'Add what you put in and the profit share you get back.': 'បន្ថែមប្រាក់ដែលអ្នកដាក់ចូល និងចំណែកប្រាក់ចំណេញដែលអ្នកទទួលវិញ។',
+  "You've got back": 'អ្នកបានទទួលវិញ', 'Project': 'គម្រោង', 'What I put in': 'ប្រាក់ដែលខ្ញុំដាក់ចូល',
+
+  // Subscriptions
+  'Add subscription': 'បន្ថែមការជាវ', 'Per month': 'ក្នុងមួយខែ', 'active': 'សកម្ម', 'Due soon': 'ជិតដល់ថ្ងៃបង់',
+  'All subscriptions': 'ការជាវទាំងអស់', 'Sorted by next renewal': 'តម្រៀបតាមថ្ងៃបន្តបន្ទាប់', 'Paused and cancelled': 'បានផ្អាក និងបានបោះបង់',
+  'Each renewal is added to your expenses on its billing date.': 'ការបន្តនីមួយៗ នឹងបញ្ចូលក្នុងចំណាយរបស់អ្នកនៅថ្ងៃបង់ប្រាក់។',
+  'No subscriptions yet. Tap': 'មិនទាន់មានការជាវ។ ចុច', 'to add one, like Netflix or iCloud.': 'ដើម្បីបន្ថែម ដូចជា Netflix ឬ iCloud។',
+  'Each renewal is added to your expenses automatically.': 'ការបន្តនីមួយៗ នឹងបញ្ចូលក្នុងចំណាយរបស់អ្នកដោយស្វ័យប្រវត្តិ។',
+  'New subscription': 'ការជាវថ្មី', 'Edit subscription': 'កែការជាវ', 'Delete subscription': 'លុបការជាវ', 'Name': 'ឈ្មោះ',
+  'e.g. Netflix': 'ឧ. Netflix', 'Repeats': 'ធ្វើឡើងវិញ', 'Monthly': 'ប្រចាំខែ', 'Yearly': 'ប្រចាំឆ្នាំ',
+  'Next billing date': 'ថ្ងៃបង់ប្រាក់បន្ទាប់', 'Remind me': 'រំលឹកខ្ញុំ', '1 day before it renews (when you open the app)': '1 ថ្ងៃមុនបន្ត (ពេលអ្នកបើកកម្មវិធី)',
+  'Status': 'ស្ថានភាព', 'Active': 'សកម្ម', 'Paused': 'បានផ្អាក', 'Cancelled': 'បានបោះបង់',
+  'Paused or cancelled subscriptions stop adding expenses. Past renewals stay in your history.': 'ការជាវដែលបានផ្អាក ឬបោះបង់ នឹងឈប់បន្ថែមចំណាយ។ ការបន្តពីមុននៅតែមានក្នុងប្រវត្តិរបស់អ្នក។',
+  'Save subscription': 'រក្សាទុកការជាវ', 'Type a name.': 'សូមវាយឈ្មោះ។', 'Type the amount.': 'សូមវាយចំនួនទឹកប្រាក់។', 'Pick the next billing date.': 'សូមជ្រើសថ្ងៃបង់ប្រាក់បន្ទាប់។',
+  '/month': '/ខែ', '/year': '/ឆ្នាំ',
+
+  // Import
+  'Import past expenses': 'នាំចូលចំណាយពីមុន', 'Back': 'ត្រឡប់ក្រោយ', 'Import into': 'នាំចូលទៅក្នុង', 'Fill in the template': 'បំពេញគំរូ',
+  'Excel': 'Excel', 'CSV': 'CSV', 'Choose your file': 'ជ្រើសរើសឯកសាររបស់អ្នក', '.xlsx, .xls or .csv': '.xlsx, .xls ឬ .csv',
+  'Choose file': 'ជ្រើសរើសឯកសារ', 'Change': 'ប្តូរ', 'Check before import': 'ពិនិត្យមុននាំចូល', 'Put them in': 'ដាក់ពួកវាក្នុង',
+  'Or add those categories in Settings first, then choose the file again.': 'ឬបន្ថែមប្រភេទទាំងនោះក្នុងការកំណត់ជាមុន រួចជ្រើសឯកសារម្តងទៀត។',
+  'Or add one at a time with a past date': 'ឬបន្ថែមម្តងមួយៗ ដោយប្រើកាលបរិច្ឆេទពីមុន', 'Importing…': 'កំពុងនាំចូល…',
+  'no category': 'គ្មានប្រភេទ', 'Expense': 'ចំណាយ',
+
+  // Settings
+  'Connection': 'ការភ្ជាប់', 'Connected': 'បានភ្ជាប់', 'Checking connection…': 'កំពុងពិនិត្យការភ្ជាប់…',
+  'Can’t reach Firebase yet. Still trying…': 'មិនទាន់ភ្ជាប់ទៅ Firebase បាន។ កំពុងព្យាយាម…',
+  'Appearance': 'រូបរាង', 'Theme': 'ស្បែក', 'Light': 'ភ្លឺ', 'Dark': 'ងងឹត', 'Auto': 'ស្វ័យប្រវត្តិ', 'Language': 'ភាសា',
+  'Money': 'ប្រាក់', 'Riel rate': 'អត្រាប្តូររៀល', '(៛ for $1)': '(៛ ក្នុង $1)', 'Monthly budget': 'ថវិកាប្រចាំខែ', '($, Personal + House)': '($, ផ្ទាល់ខ្លួន + ផ្ទះ)',
+  'Changing the rate only affects new expenses. Old ones keep the rate they were saved with.': 'ការប្តូរអត្រា មានឥទ្ធិពលតែលើចំណាយថ្មីប៉ុណ្ណោះ។ ចំណាយចាស់រក្សាអត្រាដែលបានរក្សាទុក។',
+  'Categories': 'ប្រភេទ', 'Personal categories': 'ប្រភេទផ្ទាល់ខ្លួន', 'House categories': 'ប្រភេទផ្ទះ', 'Business categories': 'ប្រភេទអាជីវកម្ម',
+  'Data': 'ទិន្នន័យ', 'Excel, CSV': 'Excel, CSV', 'Export to Excel': 'នាំចេញជា Excel', 'Export': 'នាំចេញ',
+  'Export now and then to keep your own backup.': 'នាំចេញម្តងម្កាល ដើម្បីរក្សាទុកច្បាប់ចម្លងផ្ទាល់ខ្លួន។',
+  'This device': 'ឧបករណ៍នេះ', 'Renewal reminders': 'ការរំលឹកពីការបន្ត', 'Turn on': 'បើក', 'On': 'បើក',
+  'Blocked in browser settings': 'ត្រូវបានបិទក្នុងការកំណត់កម្មវិធីរុករក', 'Not supported here': 'មិនគាំទ្រនៅទីនេះ',
+  'Install app': 'ដំឡើងកម្មវិធី', 'Install': 'ដំឡើង', 'Installed': 'បានដំឡើង',
+  'Browser menu → Install app': 'ម៉ឺនុយកម្មវិធីរុករក → ដំឡើងកម្មវិធី', 'Safari: Share → Add to Home Screen': 'Safari៖ ចែករំលែក → បន្ថែមទៅអេក្រង់ដើម',
+  'Account': 'គណនី', 'Signed in as': 'បានចូលជា', 'Sign out': 'ចាកចេញ',
+
+  // Categories screen
+  'Add category': 'បន្ថែមប្រភេទ', 'Edit category': 'កែប្រភេទ', 'Colour': 'ពណ៌', 'Icon': 'រូបតំណាង', 'Cancel': 'បោះបង់',
+  'Hide': 'លាក់', 'Hide category': 'លាក់ប្រភេទ', 'Show category': 'បង្ហាញប្រភេទ', 'Hidden. Click to show': 'បានលាក់។ ចុចដើម្បីបង្ហាញ',
+  'money in': 'ប្រាក់ចូល', 'hidden': 'បានលាក់', 'Delete this category': 'លុបប្រភេទនេះ', 'Delete category': 'លុបប្រភេទ', 'Keep it': 'រក្សាទុក',
+  'Move them to': 'ផ្លាស់ពួកវាទៅ', 'No expenses use this category.': 'គ្មានចំណាយណាប្រើប្រភេទនេះទេ។',
+  'e.g. Water storage': 'ឧ. ស្តុកទឹក', 'That name already exists.': 'ឈ្មោះនេះមានរួចហើយ។',
+  'Tap a category to change its name, colour or icon, or to delete it. Hidden categories disappear from the Add screen but keep their past expenses.':
+    'ចុចលើប្រភេទ ដើម្បីប្តូរឈ្មោះ ពណ៌ ឬរូបតំណាង ឬដើម្បីលុប។ ប្រភេទដែលបានលាក់ នឹងមិនបង្ហាញក្នុងអេក្រង់បន្ថែមទេ ប៉ុន្តែនៅរក្សាចំណាយពីមុន។',
+  'This one records money coming back, so it can be renamed but not deleted.': 'ប្រភេទនេះកត់ត្រាប្រាក់ដែលទទួលវិញ ដូច្នេះអាចប្តូរឈ្មោះបាន ប៉ុន្តែមិនអាចលុបបានទេ។',
+  'Add another category first, then you can delete this one.': 'សូមបន្ថែមប្រភេទផ្សេងទៀតជាមុនសិន ទើបអាចលុបប្រភេទនេះបាន។',
+
+  // Default category names
+  'Food': 'អាហារ', 'Coffee': 'កាហ្វេ', 'Transport': 'ការធ្វើដំណើរ', 'Bills': 'វិក្កយបត្រ', 'Shopping': 'ទិញឥវ៉ាន់',
+  'Family': 'គ្រួសារ', 'Health': 'សុខភាព', 'Other': 'ផ្សេងៗ',
+  'Build & renovation': 'សាងសង់ និងកែលម្អ', 'Repairs & maintenance': 'ជួសជុល និងថែទាំ', 'Utilities': 'ទឹក ភ្លើង',
+  'Daily supplies': 'សម្ភារៈប្រចាំថ្ងៃ', 'Caretaker / help': 'អ្នកមើលថែ / ជំនួយការ', 'Plants': 'ដំណាំ', 'Livestock': 'សត្វចិញ្ចឹម',
+  'Water storage': 'ស្តុកទឹក', 'Profit share': 'ចំណែកប្រាក់ចំណេញ', 'Capital': 'ដើមទុន', 'Production funding': 'ថវិកាផលិតកម្ម',
+  'Other costs': 'ចំណាយផ្សេងៗ',
+
+  // Login
+  'Welcome back': 'សូមស្វាគមន៍ការត្រឡប់មកវិញ', 'Sign in to see your expenses.': 'ចូលគណនី ដើម្បីមើលចំណាយរបស់អ្នក។',
+  'Create your account': 'បង្កើតគណនីរបស់អ្នក', 'Do this once. Then sign in with it on your phone and office PC.': 'ធ្វើតែម្តងប៉ុណ្ណោះ។ បន្ទាប់មកប្រើវាចូលលើទូរស័ព្ទ និងកុំព្យូទ័រការិយាល័យ។',
+  'Email': 'អ៊ីមែល', 'Password': 'ពាក្យសម្ងាត់', 'Sign in': 'ចូល', 'Create account': 'បង្កើតគណនី',
+  'First time? Create account': 'ជាលើកដំបូង? បង្កើតគណនី', 'I already have an account': 'ខ្ញុំមានគណនីរួចហើយ', 'Forgot password?': 'ភ្លេចពាក្យសម្ងាត់?',
+  'Type your email first, then tap "Forgot password?".': 'សូមវាយអ៊ីមែលជាមុនសិន រួចចុច "ភ្លេចពាក្យសម្ងាត់?"។',
+  'Password reset email sent. Check your inbox.': 'បានផ្ញើអ៊ីមែលកំណត់ពាក្យសម្ងាត់ឡើងវិញ។ សូមពិនិត្យប្រអប់សំបុត្រ។',
+  'That email doesn’t look right.': 'អ៊ីមែលនេះហាក់ដូចជាមិនត្រឹមត្រូវ។', 'Type your password.': 'សូមវាយពាក្យសម្ងាត់។',
+  'Use at least 6 characters for the password.': 'ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច 6 តួ។',
+  'This email already has an account. Tap "I already have an account".': 'អ៊ីមែលនេះមានគណនីរួចហើយ។ ចុច "ខ្ញុំមានគណនីរួចហើយ"។',
+  'Wrong email or password.': 'អ៊ីមែល ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ។', 'No account with this email yet.': 'មិនទាន់មានគណនីសម្រាប់អ៊ីមែលនេះ។',
+  'Too many tries. Wait a minute and try again.': 'ព្យាយាមច្រើនដងពេក។ សូមរង់ចាំមួយនាទី រួចព្យាយាមម្តងទៀត។',
+  'Can’t reach Firebase. Check the internet connection.': 'មិនអាចភ្ជាប់ Firebase បាន។ សូមពិនិត្យអ៊ីនធឺណិត។',
+
+  // Toasts
+  'Saved': 'បានរក្សាទុក', 'Updated': 'បានកែប្រែ', 'Expense saved': 'បានរក្សាទុកចំណាយ', 'Profit share saved': 'បានរក្សាទុកចំណែកប្រាក់ចំណេញ',
+  'Expense deleted': 'បានលុបចំណាយ', 'Category added': 'បានបន្ថែមប្រភេទ', 'Category updated': 'បានកែប្រភេទ', 'Category deleted': 'បានលុបប្រភេទ',
+  'Renamed': 'បានប្តូរឈ្មោះ', 'Subscription saved': 'បានរក្សាទុកការជាវ', 'Subscription updated': 'បានកែការជាវ', 'Subscription deleted': 'បានលុបការជាវ',
+  'Keep at least one category visible': 'សូមទុកយ៉ាងហោចណាស់ប្រភេទមួយឲ្យបង្ហាញ'
+};
+
+const RANGE = (r) => r === 'all time' ? 'គ្រប់ពេល' : r === 'this month' ? 'ខែនេះ' : r.replace(/^in (\d{4})$/, 'ក្នុងឆ្នាំ $1');
+const COUNT_WORDS = [[/\bexpenses?\b/g, 'ចំណាយ'], [/\bsubscriptions?\b/g, 'ការជាវ'], [/\bitems?\b/g, 'ធាតុ'], [/\bentries\b|\bentry\b/g, 'ធាតុ'], [/\brows?\b/g, 'ជួរ'], [/ and /g, ' និង ']];
+const words = (s) => COUNT_WORDS.reduce((t, [re, k]) => t.replace(re, k), s);
+const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច្ឆេទ', 'date is in the future': 'កាលបរិច្ឆេទនៅអនាគត', 'amount missing or not a number': 'គ្មានចំនួនទឹកប្រាក់ ឬមិនមែនជាលេខ', 'currency must be USD or KHR': 'រូបិយប័ណ្ណត្រូវតែ USD ឬ KHR' };
+
+// ---------- Phrases with numbers or names in them ----------
+const PATTERNS = [
+  [/^(.+) left$/, (m) => `នៅសល់ ${m[1]}`],
+  [/^(.+) over$/, (m) => `លើស ${m[1]}`],
+  [/^(\d+)% of (.+) budget( \(business not counted\))?$/, (m) => `${m[1]}% នៃថវិកា ${m[2]}${m[3] ? ' (មិនរាប់អាជីវកម្ម)' : ''}`],
+  [/^(\d+) (expense|expenses) this month$/, (m) => `ចំណាយ ${m[1]} ដងខែនេះ`],
+  [/^(\d+) (entry|entries)$/, (m) => `${m[1]} ធាតុ`],
+  [/^(\d+) (expense|expenses)$/, (m) => `ចំណាយ ${m[1]}`],
+  [/^(\d+) (row|rows) found$/, (m) => `រកឃើញ ${m[1]} ជួរ`],
+  [/^(\d+) (row|rows) ready$/, (m) => `${m[1]} ជួររួចរាល់`],
+  [/^(\d+) · Check before import$/, (m) => `${m[1]} · ពិនិត្យមុននាំចូល`],
+  [/^Import (\d+) (expense|expenses)$/, (m) => `នាំចូលចំណាយ ${m[1]}`],
+  [/^Importing (\d+) of (\d+)…$/, (m) => `កំពុងនាំចូល ${m[1]} ក្នុងចំណោម ${m[2]}…`],
+  [/^(\d+) (row has|rows have) a category I don't know \((.+)\)\.$/, (m) => `${m[1]} ជួរ មានប្រភេទដែលខ្ញុំមិនស្គាល់ (${m[3]})។`],
+  [/^(\d+) (row|rows) will be skipped:$/, (m) => `${m[1]} ជួរ នឹងត្រូវរំលង៖`],
+  [/^Row (\d+): (.+)$/, (m) => `ជួរ ${m[1]}៖ ${m[2].split(', ').map((x) => ISSUES[x] || x).join(', ')}`],
+  [/^…and (\d+) more$/, (m) => `…និង ${m[1]} ទៀត`],
+  [/^(.+) → (.+)$/, (m) => `${tr(m[1])} → ${tr(m[2])}`],
+  [/^Added (.+)$/, (m) => `បានបន្ថែម ${tr(m[1])}`],
+  [/^today (\d\d:\d\d)$/, (m) => `ថ្ងៃនេះ ${m[1]}`],
+  [/^yesterday (\d\d:\d\d)$/, (m) => `ម្សិលមិញ ${m[1]}`],
+  [/^(.+) renews (in (\d+) days|today|tomorrow)$/, (m) => `${m[1]} បន្ត${m[3] ? `ក្នុង ${m[3]} ថ្ងៃទៀត` : m[2] === 'today' ? 'ថ្ងៃនេះ' : 'ថ្ងៃស្អែក'}`],
+  [/^(.+) renews tomorrow$/, (m) => `${m[1]} បន្តថ្ងៃស្អែក`],
+  [/^in (\d+) days$/, (m) => `${m[1]} ថ្ងៃទៀត`],
+  [/^renews (.+)$/, (m) => `បន្ត ${tr(m[1])}`],
+  [/^(.+)\/mo$/, (m) => `${m[1]}/ខែ`],
+  [/^(.+) a year$/, (m) => `${m[1]} ក្នុងមួយឆ្នាំ`],
+  [/^Since (.+)$/, (m) => `ចាប់ពី ${m[1]}`],
+  [/^this month (.+)$/, (m) => `ខែនេះ ${m[1]}`],
+  [/^All time (.+)$/, (m) => `គ្រប់ពេល ${m[1]}`],
+  [/^Got back (.+) this month$/, (m) => `ទទួលវិញ ${m[1]} ខែនេះ`],
+  [/^(Personal|House|Business) (\$.+)$/, (m) => `${KM[m[1]]} ${m[2]}`],
+  [/^My money in the business, (.+)$/, (m) => `ប្រាក់របស់ខ្ញុំក្នុងអាជីវកម្ម ${RANGE(m[1])}`],
+  [/^Spent on the house, (.+)$/, (m) => `ចំណាយលើផ្ទះ ${RANGE(m[1])}`],
+  [/^in (\d{4})$/, (m) => `ក្នុងឆ្នាំ ${m[1]}`],
+  [/^more than you put in, (.+)\.$/, (m) => `ច្រើនជាងប្រាក់ដែលបានដាក់ចូល ${RANGE(m[1])}។`],
+  [/^of your money is still in the business, (.+)\.$/, (m) => `នៃប្រាក់របស់អ្នក នៅក្នុងអាជីវកម្មនៅឡើយ ${RANGE(m[1])}។`],
+  [/^Others \((\d+)\)$/, (m) => `ផ្សេងៗទៀត (${m[1]})`],
+  [/^(.+) \((House|Business)\)$/, (m) => `${tr(m[1])} (${KM[m[2]]})`],
+  [/^Edit (.+)$/, (m) => `កែ ${tr(m[1])}`],
+  [/^New (Personal|House|Business) category$/, (m) => `ប្រភេទ${KM[m[1]]}ថ្មី`],
+  [/^(.+) (uses|use) this category\.$/, (m) => `${words(m[1])} កំពុងប្រើប្រភេទនេះ។`],
+  [/^paid (.+)$/, (m) => `បានបង់ ${m[1]}`],
+  [/^saved to Firebase at (.+)$/, (m) => `បានរក្សាទុកនៅ Firebase ម៉ោង ${m[1]}`],
+  [/^Firebase refused the save \((.+)\)\.$/, (m) => `Firebase មិនព្រមរក្សាទុក (${m[1]})។`],
+  [/^(\d+) (subscription renewal|subscription renewals) added to expenses$/, (m) => `បានបន្ថែមការបន្តការជាវ ${m[1]} ទៅក្នុងចំណាយ`],
+  [/^(\d+) (expense|expenses) imported$/, (m) => `បាននាំចូលចំណាយ ${m[1]}`],
+  [/^Exported (\d+) (expense|expenses)$/, (m) => `បាននាំចេញចំណាយ ${m[1]}`],
+  [/^Category deleted · (.+) moved to (.+)$/, (m) => `បានលុបប្រភេទ · បានផ្លាស់ ${words(m[1])} ទៅ ${tr(m[2])}`],
+  [/^Not saved: (.+)$/, (m) => `មិនបានរក្សាទុក៖ ${m[1]}`],
+  [/^Not deleted: (.+)$/, (m) => `មិនបានលុប៖ ${m[1]}`],
+  [/^Export failed: (.+)$/, (m) => `នាំចេញមិនបាន៖ ${m[1]}`],
+  [/^Use a number between (.+) and (.+)$/, (m) => `សូមប្រើលេខចន្លោះ ${m[1]} និង ${m[2]}`],
+  [/^Import stopped: (.+)\. Check the internet connection and try again\.$/, (m) => `ការនាំចូលបានឈប់៖ ${m[1]}។ សូមពិនិត្យអ៊ីនធឺណិត ហើយព្យាយាមម្តងទៀត។`],
+  [/^Delete "(.+)" \((.+)\)\? This can't be undone\.$/, (m) => `លុប "${tr(m[1])}" (${m[2]})? មិនអាចត្រឡប់វិញបានទេ។`],
+  [/^Delete "(.+)"\? Past renewals stay in your expenses\. To keep it listed, set it to Cancelled instead\.$/, (m) => `លុប "${m[1]}"? ការបន្តពីមុននៅតែមានក្នុងចំណាយរបស់អ្នក។ បើចង់រក្សាវាក្នុងបញ្ជី សូមកំណត់វាជា "បានបោះបង់" ជំនួសវិញ។`],
+  [/^(.+) renews tomorrow$/, (m) => `${m[1]} នឹងបន្តថ្ងៃស្អែក`],
+  [/^Something went wrong: (.+)$/, (m) => `មានបញ្ហា៖ ${m[1]}`],
+  [/^Could not read this file: (.+)$/, (m) => `មិនអាចអានឯកសារនេះបាន៖ ${m[1]}`]
+];
+
+function core(t) {
+  if (KM[t] !== undefined) return KM[t];
+  for (const [re, fn] of PATTERNS) { const m = t.match(re); if (m) return fn(m); }
+  return null;
+}
+
+// Translate one piece of text (keeps surrounding spaces)
+export function tr(s) {
+  if (getLang() !== 'km' || !s) return s;
+  const t = String(s).trim();
+  if (!t) return s;
+  const pre = s.match(/^\s*/)[0], post = s.match(/\s*$/)[0];
+  let out = core(t);
+  if (out === null && t.includes('·')) {
+    // Translate each part of "A · B · C"
+    out = t.split(/(\s*·\s*)/).map((part) => (/^\s*·\s*$/.test(part) || !part.trim()) ? part : (core(part.trim()) ?? part)).join('');
+  }
+  return pre + (out ?? t) + post;
+}
+
+// Translate everything inside an element
+export function translateDOM(root) {
+  if (getLang() !== 'km' || !root) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentElement && /^(SCRIPT|STYLE|INPUT|TEXTAREA)$/.test(n.parentElement.tagName)) || n.parentElement.closest('[data-notr]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach((n) => { const v = tr(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; });
+  root.querySelectorAll('[placeholder],[aria-label],[title]').forEach((el) => {
+    ['placeholder', 'aria-label', 'title'].forEach((a) => { const v = el.getAttribute(a); if (v) { const t2 = tr(v); if (t2 !== v) el.setAttribute(a, t2); } });
+  });
+}

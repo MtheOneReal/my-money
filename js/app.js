@@ -1,6 +1,7 @@
 import { firebaseConfig } from './config.js';
 import { DEFAULT_CATEGORIES, COLORS, ICONS, BOOKS, bookLabel, catColor, catIcon } from './cats.js';
 import { downloadTemplate, parseFile, exportExpenses } from './io.js';
+import { tr, translateDOM, getLang, setLang, fmtDay, fmtDayShort, fmtMonth, fmtMonthShort } from './i18n.js';
 import {
   initializeApp, getAuth, onAuthStateChanged, signInWithEmailAndPassword,
   createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
@@ -10,6 +11,18 @@ import {
 } from '../vendor/firebase-13.4.0.js';
 
 const app = document.getElementById('app');
+if (getLang() === 'km') {
+  new MutationObserver((muts) => {
+    for (const m of muts) {
+      if (m.type === 'characterData') { const v = tr(m.target.nodeValue); if (v !== m.target.nodeValue) m.target.nodeValue = v; }
+      else if (m.type === 'attributes') { const v = m.target.getAttribute(m.attributeName); const t2 = v && tr(v); if (v && t2 !== v) m.target.setAttribute(m.attributeName, t2); }
+      else m.addedNodes.forEach((n) => {
+        if (n.nodeType === 3) { if (!(n.parentElement && n.parentElement.closest('[data-notr]'))) { const v = tr(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } }
+        else if (n.nodeType === 1) translateDOM(n.parentElement || n);
+      });
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'aria-label', 'title'] });
+}
 
 // =====================================================================
 // Helpers
@@ -27,7 +40,7 @@ const todayYmd = () => ymd(new Date());
 const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12, 0, 0); };
 const noon = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
 const daysUntil = (d) => Math.round((noon(d) - noon(new Date())) / 86400000);
-const monthLabel = (y, m) => new Date(y, m, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+const monthLabel = (y, m) => fmtMonth(y, m);
 const sameMonth = (d, y, m) => d.getFullYear() === y && d.getMonth() === m;
 const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
 const deskMQ = window.matchMedia('(min-width: 1024px)');
@@ -36,7 +49,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function dayLabel(d) {
   const diff = -daysUntil(d);
-  const base = d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+  const base = fmtDay(d);
   if (diff === 0) return 'Today · ' + base;
   if (diff === 1) return 'Yesterday · ' + base;
   return base;
@@ -46,15 +59,17 @@ function shortDay(d) {
   if (diff === 0) return 'Today';
   if (diff === 1) return 'Yesterday';
   if (diff === -1) return 'Tomorrow';
-  return d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined }).replace(',', '');
+  return fmtDay(d);
 }
+const PAY = [['cash', 'Cash'], ['bank', 'Bank'], ['card', 'Credit card']];
+const payLabel = (v) => (PAY.find((p) => p[0] === v) || PAY[0])[1];
 function addedLabel(ms) {
   const d = new Date(ms);
   const t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const day = -daysUntil(d);
   if (day === 0) return `today ${t}`;
   if (day === 1) return `yesterday ${t}`;
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined }) + ' ' + t;
+  return fmtDayShort(d) + ' ' + t;
 }
 function inDays(n) { return n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`; }
 
@@ -87,6 +102,7 @@ function icon(name, color = 'currentColor', size = 22) {
     history: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
     house: '<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5"/>',
     subs: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/>',
+    card: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
     business: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -143,7 +159,7 @@ const state = {
   subs: [], subsLoaded: false,
   sync: { state: 'checking', at: null },
   month: { y: now.getFullYear(), m: now.getMonth() },
-  hist: { q: '', cat: 'all', book: 'all', y: now.getFullYear(), m: now.getMonth() },
+  hist: { q: '', cat: 'all', pay: 'all', book: 'all', y: now.getFullYear(), m: now.getMonth() },
   houseRange: 'all',
   form: null, subForm: null,
   lastCat: { personal: null, house: null, business: null },
@@ -261,9 +277,10 @@ function saveExpense(f) {
   const data = {
     book: f.book, date: Timestamp.fromDate(parseYmd(f.date)), amount, currency: f.currency,
     rateUsed: rate(), amountUSD: toUSD(amount, f.currency), categoryId: f.categoryId, note: (f.note || '').trim(),
-    type: isIncomeCat(f.categoryId) ? 'income' : 'expense', updatedAt: serverTimestamp()
+    type: isIncomeCat(f.categoryId) ? 'income' : 'expense', paidWith: f.paidWith || 'cash', updatedAt: serverTimestamp()
   };
   if (!isIncomeCat(f.categoryId)) state.lastCat[f.book] = f.categoryId;
+  state.lastPay = f.paidWith || 'cash';
   const p = f.id
     ? updateDoc(doc(userCol('expenses'), f.id), data)
     : addDoc(userCol('expenses'), { ...data, source: 'manual', createdAt: serverTimestamp() });
@@ -274,7 +291,7 @@ function saveExpense(f) {
 function removeExpense(id) {
   const e = state.expenses.find((x) => x.id === id);
   if (!e) return;
-  if (!confirm(`Delete "${e.note || cat(e.categoryId).name}" (${usd(e.amountUSD)})? This can't be undone.`)) return false;
+  if (!confirm(tr(`Delete "${e.note || cat(e.categoryId).name}" (${usd(e.amountUSD)})? This can't be undone.`))) return false;
   deleteDoc(doc(userCol('expenses'), id)).catch((err) => toast('Not deleted: ' + (err.code || err.message)));
   toast('Expense deleted');
   return true;
@@ -283,10 +300,10 @@ function removeExpense(id) {
 function newForm(book = 'personal', id = null) {
   if (id) {
     const e = state.expenses.find((x) => x.id === id);
-    if (e) return { id, book: e.book, amountStr: e.currency === 'KHR' ? String(Math.round(e.amount)) : Number(e.amount).toFixed(2).replace(/\.00$/, ''), currency: e.currency || 'USD', categoryId: e.categoryId, note: e.note || '', date: ymd(e.date) };
+    if (e) return { id, book: e.book, amountStr: e.currency === 'KHR' ? String(Math.round(e.amount)) : Number(e.amount).toFixed(2).replace(/\.00$/, ''), currency: e.currency || 'USD', categoryId: e.categoryId, note: e.note || '', date: ymd(e.date), paidWith: e.paidWith || 'cash' };
   }
   const first = state.lastCat[book] || (catsFor(book).find((c) => c.kind !== 'income') || catsFor(book)[0] || {}).id;
-  return { id: null, book, amountStr: '', currency: 'USD', categoryId: first, note: '', date: todayYmd() };
+  return { id: null, book, amountStr: '', currency: 'USD', categoryId: first, note: '', date: todayYmd(), paidWith: state.lastPay || 'cash' };
 }
 
 // =====================================================================
@@ -332,7 +349,7 @@ async function processRenewals() {
           tx.set(r, {
             book: sd.book || 'personal', date: Timestamp.fromDate(dates[i]), amount: Number(sd.amount), currency: sd.currency || 'USD',
             rateUsed: rate(), amountUSD: toUSD(sd.amount, sd.currency), categoryId: sd.categoryId, note: sd.name,
-            source: 'subscription', subscriptionId: s.id, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+            source: 'subscription', subscriptionId: s.id, paidWith: sd.paidWith || 'card', createdAt: serverTimestamp(), updatedAt: serverTimestamp()
           });
         });
         tx.update(sref, { nextBillingDate: Timestamp.fromDate(noon(next)) });
@@ -350,7 +367,7 @@ function remindRenewals() {
   let done = {};
   try { done = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) {}
   activeSubs().filter((s) => s.remind !== false && daysUntil(s.next) === 1 && !done[s.id]).forEach((s) => {
-    try { new Notification(`${s.name} renews tomorrow`, { body: `${s.currency === 'KHR' ? riel(s.amount) : usd(s.amount)} · ${s.cycle === 'yearly' ? 'yearly' : 'monthly'}`, icon: 'icons/icon-192.png' }); } catch (e) {}
+    try { new Notification(tr(`${s.name} renews tomorrow`), { body: `${s.currency === 'KHR' ? riel(s.amount) : usd(s.amount)} · ${s.cycle === 'yearly' ? 'yearly' : 'monthly'}`, icon: 'icons/icon-192.png' }); } catch (e) {}
     done[s.id] = 1;
   });
   try { localStorage.setItem(key, JSON.stringify(done)); } catch (e) {}
@@ -359,11 +376,11 @@ function remindRenewals() {
 function newSubForm(id = null) {
   if (id) {
     const s = state.subs.find((x) => x.id === id);
-    if (s) return { id, name: s.name, amountStr: String(s.amount), currency: s.currency || 'USD', cycle: s.cycle || 'monthly', date: ymd(s.next), book: s.book || 'personal', categoryId: s.categoryId, remind: s.remind !== false, status: s.status || 'active' };
+    if (s) return { id, name: s.name, amountStr: String(s.amount), currency: s.currency || 'USD', cycle: s.cycle || 'monthly', date: ymd(s.next), book: s.book || 'personal', categoryId: s.categoryId, remind: s.remind !== false, status: s.status || 'active', paidWith: s.paidWith || 'card' };
   }
   const bills = catsFor('personal').find((c) => c.id === 'p-subs') || catsFor('personal').find((c) => c.id === 'p-bills') || catsFor('personal')[0] || {};
   const d = new Date(); d.setMonth(d.getMonth() + 1);
-  return { id: null, name: '', amountStr: '', currency: 'USD', cycle: 'monthly', date: ymd(d), book: 'personal', categoryId: bills.id, remind: true, status: 'active' };
+  return { id: null, name: '', amountStr: '', currency: 'USD', cycle: 'monthly', date: ymd(d), book: 'personal', categoryId: bills.id, remind: true, status: 'active', paidWith: 'card' };
 }
 
 // =====================================================================
@@ -374,6 +391,7 @@ function renderLogin(mode = 'signin', message = '') {
   app.className = 'app';
   app.innerHTML = `
     <form class="login" id="loginForm" novalidate>
+      <button type="button" class="lang-toggle" id="langToggle" data-notr>${getLang() === 'km' ? 'English' : 'ខ្មែរ'}</button>
       <div class="logo">${icon('plus', '#0A0A0A', 28)}</div>
       <div>
         <h1 class="title" style="margin:0">${isNew ? 'Create your account' : 'Welcome back'}</h1>
@@ -389,6 +407,7 @@ function renderLogin(mode = 'signin', message = '') {
       </div>
     </form>`;
   $('#switchMode').onclick = () => renderLogin(isNew ? 'signin' : 'signup');
+  $('#langToggle').onclick = () => { setLang(getLang() === 'km' ? 'en' : 'km'); location.reload(); };
   if (!isNew) {
     $('#forgot').onclick = async () => {
       const email = $('#email').value.trim();
@@ -430,7 +449,7 @@ function friendlyError(e) {
 // =====================================================================
 function syncHTML() {
   const s = state.sync;
-  if (s.state === 'ok') return `<span class="status ok"><span class="dot"></span>Connected · saved to Firebase at ${s.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>`;
+  if (s.state === 'ok') return `<span class="status ok"><span class="dot"></span>Connected · saved to Firebase at ${s.at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>`;
   if (s.state === 'slow') return '<span class="status bad"><span class="dot"></span>Can’t reach Firebase yet. Still trying…</span>';
   if (s.state === 'error') return `<span class="status bad"><span class="dot"></span>Firebase refused the save (${esc(s.msg)}).</span>`;
   return '<span class="status" style="color:var(--text-2)"><span class="dot"></span>Checking connection…</span>';
@@ -474,7 +493,7 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0) {
 
 function expenseRow(e, showAdded = false) {
   const c = cat(e.categoryId);
-  const sub = [e.book !== 'personal' ? bookLabel(e.book) : '', e.note ? esc(c.name) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
+  const sub = [e.book !== 'personal' ? bookLabel(e.book) : '', e.note ? esc(c.name) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
   return `<button class="exp-row" type="button" data-edit="${e.id}">
     ${catTile(c, 40, 20, 12)}
     <span class="grow"><span class="exp-title">${esc(e.note || c.name)}</span>${sub ? `<span class="exp-sub">${sub}</span>` : ''}${showAdded ? `<span class="exp-added">Added ${addedLabel(e.created)}</span>` : ''}</span>
@@ -482,6 +501,11 @@ function expenseRow(e, showAdded = false) {
   </button>`;
 }
 
+function cardLine(list) {
+  const card = list.filter((e) => e.paidWith === 'card' && e.type !== 'income');
+  if (!card.length) return '';
+  return `<a href="#history" class="renew-line" id="cardLine">${icon('card', 'currentColor', 16)}<span class="grow">On credit card this month</span><b>${usd(sum(card))}</b></a>`;
+}
 function nextRenewalLine() {
   const s = activeSubs()[0];
   if (!s) return '';
@@ -511,12 +535,13 @@ function phoneHome() {
       ${houseT || bizT ? `<div class="muted">Personal ${usd(total - houseT - bizT)}${houseT ? ` · House ${usd(houseT)}` : ''}${bizT ? ` · Business ${usd(bizT)}` : ''}</div>` : ''}
       ${budget ? `<div class="bar"><span style="width:${pct}%"></span></div>
       <div class="row muted"><span>${Math.round(living / budget * 100)}% of ${usd(budget)} budget${bizT ? ' (business not counted)' : ''}</span><span style="color:var(--text);font-weight:600">${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}</span></div>` : ''}
+      ${cardLine(list)}
       ${nextRenewalLine()}
     </div>
     <div class="card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4)}</div>
     <div class="section">
       <div class="section-head"><span class="card-title">Recent</span><a href="#history">See all</a></div>
-      ${recent.length ? `<div class="list">${recent.map(expenseRow).join('')}</div>` : `<div class="card empty">${state.loaded ? 'No expenses yet. Tap <b>+</b> to add your first one.' : 'Loading…'}</div>`}
+      ${recent.length ? `<div class="list">${recent.map((x) => expenseRow(x)).join('')}</div>` : `<div class="card empty">${state.loaded ? 'No expenses yet. Tap <b>+</b> to add your first one.' : 'Loading…'}</div>`}
     </div>`;
 }
 
@@ -537,7 +562,10 @@ function deskQuickAdd() {
       <select class="select q-grow" id="qCat" aria-label="Category">${cats.map((c) => `<option value="${c.id}" ${c.id === f.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
       <input type="date" class="input" id="qDate" value="${f.date}" max="${todayYmd()}" aria-label="Date">
     </div>
-    <label><span class="sr">Note</span><input id="qNote" class="input" placeholder="Note (optional)" maxlength="80"></label>
+    <div class="q-row">
+      <label class="q-grow"><span class="sr">Note</span><input id="qNote" class="input" placeholder="Note (optional)" maxlength="80"></label>
+      <select class="select" id="qPay" aria-label="Paid with">${PAY.map(([v, l]) => `<option value="${v}" ${(f.paidWith || state.lastPay || 'cash') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    </div>
     <div class="error" id="qErr" role="alert"></div>
     <button class="btn small-btn" type="submit">Save · Enter ↵</button>
   </form>`;
@@ -553,7 +581,8 @@ function bindQuick() {
     ev.preventDefault();
     const amount = Number(String($('#qAmt').value).replace(/[^0-9.]/g, ''));
     if (!amount || amount <= 0) { $('#qErr').textContent = 'Type an amount first.'; $('#qAmt').focus(); return; }
-    saveExpense({ id: null, book: f.book, amount, currency: f.currency, categoryId: $('#qCat').value, note: $('#qNote').value, date: f.date });
+    f.paidWith = $('#qPay').value;
+    saveExpense({ id: null, book: f.book, amount, currency: f.currency, categoryId: $('#qCat').value, note: $('#qNote').value, date: f.date, paidWith: f.paidWith });
     $('#qAmt').value = ''; $('#qNote').value = ''; $('#qErr').textContent = '';
     $('#qAmt').focus();
   };
@@ -563,7 +592,7 @@ function deskTable(list, withDate, withActions) {
   const head = `<tr>${withDate ? '<th>Date</th>' : ''}<th>Note</th><th>Category</th>${withActions ? '<th>Book</th><th>Added</th>' : ''}<th class="r">Amount</th>${withActions ? '<th></th>' : ''}</tr>`;
   const row = (e) => {
     const c = cat(e.categoryId);
-    const sub = [!withActions && e.book !== 'personal' ? bookLabel(e.book) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : ''].filter(Boolean).join(' · ');
+    const sub = [!withActions && e.book !== 'personal' ? bookLabel(e.book) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
     return `<tr class="click" data-edit="${e.id}">
       ${withDate ? `<td class="muted">${shortDay(e.date)}</td>` : ''}
       <td class="strong">${esc(e.note || c.name)}${sub ? `<div class="exp-sub">${sub}</div>` : ''}</td>
@@ -600,7 +629,7 @@ function deskHome() {
     <div class="stats">
       <div class="card stat"><div class="label">Spent this month</div><div class="stat-num">${usd(total)}</div>
         ${budget ? `<div class="bar"><span style="width:${Math.min(100, living / budget * 100)}%"></span></div><div class="muted">${Math.round(living / budget * 100)}% of ${usd(budget)} budget · ${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}${sum(biz) ? ' · business not counted' : ''}</div>` : ''}</div>
-      <div class="card stat"><div class="label">In riel</div><div class="stat-num">${riel(total * rate())}</div><div class="muted">${plural(list.length, 'expense', 'expenses')} this month</div></div>
+      <div class="card stat"><div class="label">In riel</div><div class="stat-num">${riel(total * rate())}</div><div class="muted">${plural(list.length, 'expense', 'expenses')} this month</div>${cardLine(list)}</div>
       <a class="card stat link-card" href="#subs"><div class="label">Subscriptions</div><div class="stat-num">${usd(subsM)}<span class="per"> /month</span></div><div class="muted">${nextSub ? `${esc(nextSub.name)} renews ${inDays(daysUntil(nextSub.next))}` : 'None added yet'}</div></a>
       <a class="card stat link-card" href="#house"><div class="label">House this month · included</div><div class="stat-num">${usd(sum(house))}</div><div class="muted">All time ${usd(sum(houseAll))}</div></a>
       <a class="card stat link-card" href="#business"><div class="label">Business this month · included</div><div class="stat-num">${usd(sum(biz))}</div><div class="muted">Got back ${usd(received(biz))} this month</div></a>
@@ -621,6 +650,7 @@ function historyList() {
     (h.book === 'all' || e.book === h.book) &&
     (h.y === 'all' || sameMonth(e.date, h.y, h.m)) &&
     (h.cat === 'all' || e.categoryId === h.cat) &&
+    (!h.pay || h.pay === 'all' || (e.paidWith || 'cash') === h.pay) &&
     (!q || (e.note || '').toLowerCase().includes(q) || cat(e.categoryId).name.toLowerCase().includes(q)));
 }
 function dayTotal(items) {
@@ -661,6 +691,7 @@ function historyFilters() {
         <option value="all" ${h.book === 'all' ? 'selected' : ''}>All books</option>
       </select>
       <select class="select" id="histCat" aria-label="Category">${catOpts}</select>
+      <select class="select" id="histPay" aria-label="Paid with"><option value="all">Any payment</option>${PAY.map(([v, l]) => `<option value="${v}" ${h.pay === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     </div>`;
 }
 function phoneHistoryBody() {
@@ -713,7 +744,7 @@ function houseScreen(desk) {
   const hero = `<div class="card">
       <div class="label">Spent on the house, ${rangeLabel}</div>
       <div class="amount-line"><div class="big-amount">${usd(total)}</div><div class="muted">≈ ${rielShort(total * rate())}</div></div>
-      <div class="muted">${first ? `Since ${first.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} · ` : ''}${plural(all.length, 'entry', 'entries')} · this month ${usd(thisMonth)}</div>
+      <div class="muted">${first ? `Since ${fmtMonthShort(first)} · ` : ''}${plural(all.length, 'entry', 'entries')} · this month ${usd(thisMonth)}</div>
     </div>`;
   const yearsCard = `<div class="card"><div class="card-title">By year</div><div class="ybars">${bars}</div></div>`;
   const catCard = `<div class="card"><div class="card-title">By category · ${rangeLabel}</div>${categoryBreakdown(inRange, 1)}</div>`;
@@ -864,7 +895,7 @@ async function runImport() {
         b.set(doc(userCol('expenses')), {
           book: im.book, date: Timestamp.fromDate(r.date), amount: Number(r.amount), currency: r.currency,
           rateUsed: rate(), amountUSD: toUSD(r.amount, r.currency), categoryId: r.categoryId || im.fallbackCat,
-          note: r.note, type: isIncomeCat(r.categoryId || im.fallbackCat) ? 'income' : 'expense', source: 'import', createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+          note: r.note, paidWith: r.paidWith || 'cash', type: isIncomeCat(r.categoryId || im.fallbackCat) ? 'income' : 'expense', source: 'import', createdAt: serverTimestamp(), updatedAt: serverTimestamp()
         });
       });
       im.progress = `Importing ${Math.min(i + 400, ok.length)} of ${ok.length}…`; render();
@@ -942,6 +973,7 @@ function subFormScreen() {
       <div class="field grow"><span>Book</span>${seg('sbook', f.book, [['personal', 'Personal'], ['house', 'House']])}</div>
       <label class="field grow"><span>Category</span><select class="select tall" id="sCat">${cats.map((c) => `<option value="${c.id}" ${c.id === f.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
     </div>
+    <div class="field"><span>Paid with</span>${seg('spay', f.paidWith, PAY)}</div>
     <div class="toggle-row"><div class="grow"><div class="card-title" style="font-size:14px">Remind me</div><div class="muted">1 day before it renews (when you open the app)</div></div>
       <button type="button" class="switch" id="sRemind" role="switch" aria-checked="${f.remind}" aria-label="Remind me"><span></span></button></div>
     ${f.id ? `<div class="field"><span>Status</span>${seg('sstatus', f.status, [['active', 'Active'], ['paused', 'Paused'], ['cancelled', 'Cancelled']])}</div>
@@ -957,10 +989,11 @@ function bindSubForm() {
   $$('[data-scycle]').forEach((b) => { b.onclick = () => { keep(); f.cycle = b.dataset.scycle; render(); }; });
   $$('[data-sbook]').forEach((b) => { b.onclick = () => { keep(); f.book = b.dataset.sbook; f.categoryId = null; render(); }; });
   $$('[data-sstatus]').forEach((b) => { b.onclick = () => { keep(); f.status = b.dataset.sstatus; render(); }; });
+  $$('[data-spay]').forEach((b) => { b.onclick = () => { keep(); f.paidWith = b.dataset.spay; render(); }; });
   $('#sRemind').onclick = () => { keep(); f.remind = !f.remind; render(); };
   const del = $('#delSub');
   if (del) del.onclick = () => {
-    if (!confirm(`Delete "${f.name}"? Past renewals stay in your expenses. To keep it listed, set it to Cancelled instead.`)) return;
+    if (!confirm(tr(`Delete "${f.name}"? Past renewals stay in your expenses. To keep it listed, set it to Cancelled instead.`))) return;
     deleteDoc(doc(userCol('subscriptions'), f.id)).catch((e) => toast('Not deleted: ' + (e.code || e.message)));
     toast('Subscription deleted'); state.subForm = null; location.hash = 'subs';
   };
@@ -973,7 +1006,7 @@ function bindSubForm() {
     const next = parseYmd(f.date);
     const data = {
       name: f.name.trim(), amount, currency: f.currency, cycle: f.cycle, nextBillingDate: Timestamp.fromDate(next),
-      anchorDay: next.getDate(), book: f.book, categoryId: f.categoryId, remind: f.remind, status: f.status, updatedAt: serverTimestamp()
+      anchorDay: next.getDate(), book: f.book, categoryId: f.categoryId, remind: f.remind, status: f.status, paidWith: f.paidWith || 'card', updatedAt: serverTimestamp()
     };
     const p = f.id ? updateDoc(doc(userCol('subscriptions'), f.id), data) : addDoc(userCol('subscriptions'), { ...data, createdAt: serverTimestamp() });
     p.catch((e) => toast('Not saved: ' + (e.code || e.message)));
@@ -1026,6 +1059,7 @@ function addScreen() {
       </div>
     </div>
     <div class="cat-grid-btns">${catBtns}</div>
+    ${isIncomeCat(f.categoryId) ? '' : `<div class="pay-row"><span class="pay-lbl">Paid with</span><div class="seg small" role="group" aria-label="Paid with">${PAY.map(([v, l]) => `<button type="button" data-pay="${v}" aria-pressed="${(f.paidWith || 'cash') === v}">${l}</button>`).join('')}</div></div>`}
     <div class="note-row">
       <label class="note"><span class="sr">Note</span><input id="note" placeholder="Add a note (optional)" value="${esc(f.note)}" maxlength="80"></label>
       <label class="date-chip" title="Change date">${icon('cal', 'currentColor', 16)}<span id="dateLbl">${shortDay(parseYmd(f.date))}</span><input type="date" id="date" value="${f.date}" max="${todayYmd()}" aria-label="Date"></label>
@@ -1053,6 +1087,7 @@ function bindAdd() {
   $$('[data-cur]').forEach((b) => { b.onclick = () => { f.currency = b.dataset.cur; if (f.currency === 'KHR') f.amountStr = f.amountStr.split('.')[0]; render(); }; });
   $$('[data-book]').forEach((b) => { b.onclick = () => { if (f.book === b.dataset.book) return; f.book = b.dataset.book; f.categoryId = state.lastCat[f.book] || (catsFor(f.book).find((c) => c.kind !== 'income') || catsFor(f.book)[0] || {}).id; render(); }; });
   $$('[data-cat]').forEach((b) => { b.onclick = () => { f.categoryId = b.dataset.cat; render(); }; });
+  $$('[data-pay]').forEach((b) => { b.onclick = () => { f.paidWith = b.dataset.pay; render(); }; });
   $('#note').oninput = (e) => { f.note = e.target.value; };
   $('#date').onchange = (e) => { if (e.target.value) { f.date = e.target.value; $('#dateLbl').textContent = shortDay(parseYmd(f.date)); } };
   // Open the calendar on click/tap everywhere (desktop browsers otherwise only open it from a tiny icon)
@@ -1112,6 +1147,8 @@ function settingsScreen() {
   return `
     <h1 class="title">Settings</h1>
     <div class="card" style="gap:6px"><div class="label">Connection</div><div id="sync" style="font-size:14px">${syncHTML()}</div></div>
+    <div class="section"><div class="section-title">Language</div><div class="seg" role="group" aria-label="Language" data-notr>
+      <button type="button" data-lang="en" aria-pressed="${getLang() === 'en'}">English</button><button type="button" data-lang="km" aria-pressed="${getLang() === 'km'}">ខ្មែរ</button></div></div>
     <div class="section"><div class="section-title">Appearance</div><div class="seg" role="group" aria-label="Theme">${seg}</div></div>
     <div class="section"><div class="section-title">Money</div>
       <div class="list">
@@ -1145,6 +1182,7 @@ function settingsScreen() {
 }
 function bindSettings() {
   $$('[data-theme-choice]').forEach((b) => { b.onclick = () => { setTheme(b.dataset.themeChoice); render(); }; });
+  $$('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); location.reload(); }; });
   $('#signOut').onclick = () => { unsubs.forEach((u) => u()); unsubs = []; signOut(auth); };
   const num = (el, key, min, max) => {
     el.onchange = () => {
@@ -1391,6 +1429,7 @@ function bind(r, tab, desk) {
   const fab = $('#fab'); if (fab) fab.onclick = () => openAdd('personal');
   $$('[data-month]').forEach((b) => { b.onclick = () => { shiftMonth(state.month, Number(b.dataset.month.split(':')[1])); render(); }; });
   bindEditLinks(tab);
+  const cl = $('#cardLine'); if (cl) cl.onclick = () => { state.hist = { ...state.hist, pay: 'card', book: 'all', cat: 'all', q: '', y: state.month.y, m: state.month.m }; };
   if (desk && tab === 'home') bindQuick();
   if (tab === 'history') {
     const h = state.hist;
@@ -1404,6 +1443,7 @@ function bind(r, tab, desk) {
     $('#histMonth').onchange = (e) => { if (e.target.value === 'all') { h.y = 'all'; } else { const [y, m] = e.target.value.split('-').map(Number); h.y = y; h.m = m; } render(); };
     $('#histBook').onchange = (e) => { h.book = e.target.value; h.cat = 'all'; render(); };
     $('#histCat').onchange = (e) => { h.cat = e.target.value; render(); };
+    $('#histPay').onchange = (e) => { h.pay = e.target.value; render(); };
   }
   if (tab === 'house') {
     $('#addHouse').onclick = () => openAdd('house');

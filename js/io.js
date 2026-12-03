@@ -23,18 +23,18 @@ export async function downloadTemplate(book, cats, kind = 'xlsx') {
   const XLSX = await loadXLSX();
   const names = cats.map((c) => c.name);
   const rows = book === 'business'
-    ? [['Date', 'Amount', 'Currency', 'Category', 'Note'],
-       ['2026-10-05', 1500, 'USD', 'Capital', 'My share of capital'],
-       ['31/10/2026', 120, 'USD', 'Profit share', 'October profit share']]
+    ? [['Date', 'Amount', 'Currency', 'Category', 'Note', 'Paid with'],
+       ['2026-10-05', 1500, 'USD', 'Capital', 'My share of capital', 'Bank'],
+       ['31/10/2026', 120, 'USD', 'Profit share', 'October profit share', 'Bank']]
     : book === 'house'
-    ? [['Date', 'Amount', 'Currency', 'Category', 'Note'],
-       ['2023-03-12', 1850, 'USD', names[0] || 'Build & renovation', 'Foundation and cement'],
-       ['15/01/2025', 128000, 'KHR', names[2] || 'Utilities', 'Electricity']]
-    : [['Date', 'Amount', 'Currency', 'Category', 'Note'],
-       ['2026-11-28', 3.5, 'USD', names[0] || 'Food', 'Lunch'],
-       ['29/11/2026', 8000, 'KHR', names[1] || 'Coffee', 'Iced latte']];
+    ? [['Date', 'Amount', 'Currency', 'Category', 'Note', 'Paid with'],
+       ['2023-03-12', 1850, 'USD', names[0] || 'Build & renovation', 'Foundation and cement', 'Cash'],
+       ['15/01/2025', 128000, 'KHR', names[2] || 'Utilities', 'Electricity', 'Bank']]
+    : [['Date', 'Amount', 'Currency', 'Category', 'Note', 'Paid with'],
+       ['2026-11-28', 3.5, 'USD', names[0] || 'Food', 'Lunch', 'Cash'],
+       ['29/11/2026', 8000, 'KHR', names[1] || 'Coffee', 'Iced latte', 'Credit card']];
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 24 }, { wch: 30 }];
+  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 24 }, { wch: 30 }, { wch: 12 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Expenses');
   const help = XLSX.utils.aoa_to_sheet([
@@ -44,6 +44,7 @@ export async function downloadTemplate(book, cats, kind = 'xlsx') {
     ['Currency: USD or KHR (riel). Empty = USD.'],
     ['Category: one of the names below. Unknown names can be fixed before importing.'],
     ['Note: optional.'],
+    ['Paid with: Cash, Bank or Credit card. Empty = Cash.'],
     [''],
     ['Categories for ' + ({ house: 'House', business: 'Business' }[book] || 'Personal') + ':'],
     ...names.map((n) => [n])
@@ -98,7 +99,7 @@ export async function parseFile(file, book, cats) {
   if (!rows.length) return { error: 'The file is empty.' };
 
   // Find the header row and columns (any order, any case)
-  const want = { date: /^date|ថ្ងៃ/i, amount: /^amount|ចំនួន|price|cost/i, currency: /^curr|រូបិយ/i, category: /^cat|ប្រភេទ/i, note: /^note|desc|detail|item|កំណត់/i };
+  const want = { date: /^date|ថ្ងៃ|កាលបរិច្ឆេទ/i, amount: /^amount|ចំនួន|price|cost/i, currency: /^curr|រូបិយ/i, category: /^cat|ប្រភេទ/i, note: /^note|desc|detail|item|កំណត់/i, paid: /^paid|pay|method|បង់/i };
   let headerIdx = rows.findIndex((r) => r.some((c) => want.date.test(String(c).trim())) && r.some((c) => want.amount.test(String(c).trim())));
   if (headerIdx < 0) return { error: 'I couldn’t find the column titles. The first row needs at least "Date" and "Amount". Download the template to see the layout.' };
   const head = rows[headerIdx].map((c) => String(c).trim());
@@ -121,7 +122,9 @@ export async function parseFile(file, book, cats) {
     const catName = col.category >= 0 ? String(r[col.category]).trim() : '';
     const categoryId = byName.get(catName.toLowerCase()) || null;
     const note = col.note >= 0 ? String(r[col.note]).trim().slice(0, 80) : '';
-    out.push({ rowNo, date, amount: a.n, currency, catName, categoryId, note, issues });
+    const pw = col.paid >= 0 ? String(r[col.paid]).trim().toLowerCase() : '';
+    const paidWith = /card|credit|កាត/.test(pw) ? 'card' : /bank|aba|acleda|wing|transfer|ធនាគារ/.test(pw) ? 'bank' : 'cash';
+    out.push({ rowNo, date, amount: a.n, currency, catName, categoryId, note, paidWith, issues });
   });
   return { rows: out, book };
 }
@@ -131,11 +134,11 @@ export async function exportExpenses(expenses, catName, bookFilter) {
   const XLSX = await loadXLSX();
   const list = expenses.filter((e) => bookFilter === 'all' || e.book === bookFilter)
     .slice().sort((a, b) => a.date - b.date);
-  const rows = [['Date', 'Book', 'Type', 'Category', 'Note', 'Amount', 'Currency', 'Amount (USD)', 'Source']];
+  const rows = [['Date', 'Book', 'Type', 'Category', 'Note', 'Amount', 'Currency', 'Amount (USD)', 'Paid with', 'Source']];
   list.forEach((e) => rows.push([ymd(e.date), ({ house: 'House', business: 'Business' }[e.book] || 'Personal'), e.type === 'income' ? 'Money in' : 'Money out', catName(e.categoryId), e.note || '',
-    Number(e.amount), e.currency || 'USD', Number(e.amountUSD), e.source || 'manual']));
+    Number(e.amount), e.currency || 'USD', Number(e.amountUSD), ({ card: 'Credit card', bank: 'Bank' }[e.paidWith] || 'Cash'), e.source || 'manual']));
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 11 }, { wch: 24 }, { wch: 30 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 13 }];
+  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 11 }, { wch: 24 }, { wch: 30 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 13 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Expenses');
   const name = bookFilter === 'all' ? 'all' : bookFilter;

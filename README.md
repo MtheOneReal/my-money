@@ -13,6 +13,8 @@ Works on phone and PC. Plain HTML/CSS/JavaScript (no build step), data in Fireba
 - `js/app.js`: the app
 - `js/cats.js`: default categories, colours and icons
 - `js/io.js`: Excel/CSV import and export
+- `js/i18n.js`: Khmer translation (English is written in the app; this file turns it into Khmer)
+- `fonts/`: Kantumruy Pro Khmer font (OFL), bundled so Khmer shows correctly everywhere
 - `sw.js`, `manifest.webmanifest`, `icons/`: install on phone + open offline
 - `vendor/xlsx-0.18.5.mini.min.js`: SheetJS (Apache-2.0, see vendor/xlsx-LICENSE.txt), loaded only for import/export
 - `js/config.js`: Firebase settings (paste yours here)
