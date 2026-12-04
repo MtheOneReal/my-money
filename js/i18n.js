@@ -28,6 +28,16 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'New here? Ask the app owner to add you.': 'អ្នកថ្មី? សូមសុំម្ចាស់កម្មវិធីបង្កើតគណនីឱ្យ។',
+
+  // Backups
+  'Monthly backups': 'ការបម្រុងទុកប្រចាំខែ', 'Download': 'ទាញយក', 'Back up now': 'បម្រុងទុកឥឡូវ', 'Back up': 'បម្រុងទុក', 'No backups yet.': 'មិនទាន់មានការបម្រុងទុកទេ។',
+  'Backup saved': 'បានបម្រុងទុក', 'A full copy of your money is saved in your account once a month, automatically. The last 6 are kept. Download one as Excel any time.': 'ច្បាប់ចម្លងពេញលេញនៃលុយរបស់អ្នកត្រូវបានរក្សាទុកក្នុងគណនីរបស់អ្នកដោយស្វ័យប្រវត្តិរៀងរាល់ខែ។ រក្សាទុក 6 ចុងក្រោយ។ អាចទាញយកជា Excel បានគ្រប់ពេល។',
+
+  // Category budgets
+  'Budgets': 'ថវិកា', 'Edit': 'កែ', 'Set a budget per category': 'កំណត់ថវិកាតាមប្រភេទ', 'e.g. Food $150 a month: see where you overspend': 'ឧ. អាហារ $150 ក្នុងមួយខែ៖ មើលកន្លែងដែលចាយលើស',
+  'Monthly budget': 'ថវិកាប្រចាំខែ', '· USD, leave empty for none': '· USD ទុកទទេប្រសិនបើគ្មាន', 'Budget saved': 'បានរក្សាទុកថវិកា', 'Budget removed': 'បានដកថវិកាចេញ',
+  'Line = where you\'d be at an even pace today': 'បន្ទាត់ = កម្រិតដែលគួរចាយដល់ថ្ងៃនេះ', 'Even pace': 'ល្បឿនស្មើ',
   'Hold and drag to reorder entries': 'ចុចឱ្យជាប់ ហើយអូសដើម្បីប្តូរលំដាប់', 'Press and hold an entry in History, then move it within its day': 'ចុចឱ្យជាប់លើកំណត់ត្រាក្នុងប្រវត្តិ រួចផ្លាស់ទីក្នុងថ្ងៃដដែល',
 
   // Business chart
@@ -200,6 +210,9 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^(\$[\d,]+) over$/, (m) => `លើស ${m[1]}`],
+  [/^(\$[\d,]+) left$/, (m) => `នៅសល់ ${m[1]}`],
+  [/^of (\$[\d,]+)$/, (m) => `ក្នុងចំណោម ${m[1]}`],
   [/^Transactions · (.+)$/, (m) => `ប្រតិបត្តិការ · ${tr(m[1])}`],
   [/^No entries (.+)\.$/, (m) => `គ្មានកំណត់ត្រា ${tr(m[1])}។`],
   [/^Show (\d+) more$/, (m) => `បង្ហាញ ${m[1]} ទៀត`],

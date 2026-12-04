@@ -130,7 +130,7 @@ export async function parseFile(file, book, cats) {
 }
 
 // ---------- Export ----------
-export async function exportExpenses(expenses, catName, bookFilter, subName = () => '') {
+export async function exportExpenses(expenses, catName, bookFilter, subName = () => '', fileName = null) {
   const XLSX = await loadXLSX();
   const list = expenses.filter((e) => bookFilter === 'all' || e.book === bookFilter)
     .slice().sort((a, b) => a.date - b.date);
@@ -142,6 +142,6 @@ export async function exportExpenses(expenses, catName, bookFilter, subName = ()
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Expenses');
   const name = bookFilter === 'all' ? 'all' : bookFilter;
-  XLSX.writeFile(wb, `expenses-${name}-${ymd(new Date())}.xlsx`);
+  XLSX.writeFile(wb, fileName ? `${fileName}.xlsx` : `expenses-${name}-${ymd(new Date())}.xlsx`);
   return list.length;
 }

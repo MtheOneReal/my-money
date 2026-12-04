@@ -660,3 +660,25 @@ tr.h-lift { filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.18)); }
 tr.h-lift > td { background: var(--card) !important; border-bottom-color: transparent !important; }
 tr.h-lift > td:first-child { border-radius: 12px 0 0 12px; }
 tr.h-lift > td:last-child { border-radius: 0 12px 12px 0; }
+
+/* Category budgets */
+.budget-cta { flex-direction: row; align-items: center; gap: 12px; color: var(--text); text-decoration: none; padding: 14px 16px; }
+.budget-cta > svg:first-child { color: var(--green-text); flex-shrink: 0; }
+.budget-cta .grow { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.budget-cta .muted { font-size: 12px; }
+.budgets { gap: 4px; }
+.bg-row { display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 8px 4px; border-radius: 12px; cursor: pointer; text-align: left; color: var(--text); font: inherit; width: 100%; }
+.bg-row:hover { background: var(--field); }
+.bg-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.bg-top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.bg-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bg-amt { white-space: nowrap; font-size: 13px; }
+.bg-bar { position: relative; height: 10px; border-radius: 5px; background: var(--track); overflow: visible; }
+.bg-bar > span { display: block; height: 100%; border-radius: 5px; background: #3CCB5A; transition: width .3s ease; }
+.bg-bar.near > span { background: #FFB020; }
+.bg-bar.over > span { background: #F0443A; }
+.bg-bar > i { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--text); opacity: .45; transform: translateX(-1px); }
+.bg-sub { font-size: 12px; font-weight: 600; color: var(--green-text); }
+.bg-sub.near { color: #C77A00; } .bg-sub.over { color: #E0362C; }
+.bg-key { font-size: 11px; display: flex; align-items: center; gap: 6px; padding: 4px 4px 0; }
+.bg-key i { width: 2px; height: 12px; background: var(--text); opacity: .45; display: inline-block; border-radius: 1px; }

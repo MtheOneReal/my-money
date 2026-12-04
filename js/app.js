@@ -1,4 +1,4 @@
-import { firebaseConfig } from './config.js';
+import { firebaseConfig, SIGNUPS_OPEN } from './config.js';
 import { logoMark } from './logo.js';
 import { DEFAULT_CATEGORIES, COLORS, ICONS, BOOKS, bookLabel, catColor, catIcon, isHex } from './cats.js';
 import { downloadTemplate, parseFile, exportExpenses } from './io.js';
@@ -8,7 +8,7 @@ import {
   createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, setDoc, serverTimestamp, collection, addDoc, updateDoc, deleteDoc,
-  query, orderBy, onSnapshot, writeBatch, runTransaction, Timestamp
+  query, orderBy, onSnapshot, writeBatch, runTransaction, Timestamp, getDocs
 } from '../vendor/firebase-13.4.0.js';
 
 const app = document.getElementById('app');
@@ -107,6 +107,8 @@ function icon(name, color = 'currentColor', size = 22) {
     up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
     sub: '<path d="M6 4v10a3 3 0 0 0 3 3h9M14 13l4 4-4 4"/>',
     check: '<path d="M5 12l5 5 9-10"/>',
+    shield: '<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z" stroke-linejoin="round"/><path d="M9 12l2 2 4-4"/>',
+    target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.8" fill="currentColor"/>',
     grip: '<circle cx="9" cy="6" r="1.4" fill="currentColor"/><circle cx="15" cy="6" r="1.4" fill="currentColor"/><circle cx="9" cy="12" r="1.4" fill="currentColor"/><circle cx="15" cy="12" r="1.4" fill="currentColor"/><circle cx="9" cy="18" r="1.4" fill="currentColor"/><circle cx="15" cy="18" r="1.4" fill="currentColor"/>',
     star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" stroke-linejoin="round"/>',
     starfill: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="currentColor" stroke-linejoin="round"/>',
@@ -248,6 +250,7 @@ function listen() {
     }).sort(entrySort);
     state.loaded = true;
     fixAddedDates();
+    setTimeout(maybeBackup, 3000);
     render();
   }, (e) => toast('Expenses: ' + (e.code || e.message))));
 
@@ -314,6 +317,62 @@ function byCategory(list, groupHouse = false) {
 const allInMonth = (y, m) => state.expenses.filter((e) => sameMonth(e.date, y, m));
 
 // Back-dated entries: "Added" uses the transaction's own date, keeping the time of day it was entered
+// Monthly backup: once a month a full copy of everything is saved in your account (last 6 kept)
+const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+let backupRunning = false;
+function backupData() {
+  const plain = (x) => JSON.parse(JSON.stringify(x, (k, v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v)));
+  return {
+    v: 1, at: new Date().toISOString(),
+    expenses: state.expenses.map((e) => plain({ ...e, date: e.date.toISOString(), created: new Date(e.created).toISOString() })),
+    categories: plain(state.cats), subscriptions: plain(state.subs || []), settings: plain(state.settings)
+  };
+}
+async function maybeBackup(force = false) {
+  const key = monthKey();
+  if (backupRunning || !state.user || !state.loaded || !state.settingsLoaded || !state.expenses.length) return;
+  if (!force && state.settings.lastBackup === key) return;
+  backupRunning = true;
+  try {
+    const json = JSON.stringify(backupData());
+    const size = 700000, parts = Math.ceil(json.length / size);
+    const col = userCol('backups');
+    for (let i = 0; i < parts; i++) await setDoc(doc(col, `${key}-p${i}`), { data: json.slice(i * size, (i + 1) * size) });
+    await setDoc(doc(col, key), { month: key, count: state.expenses.length, parts, createdAt: serverTimestamp() });
+    saveSettings({ lastBackup: key });
+    // keep the last 6 months
+    const snap = await getDocs(col);
+    const metas = snap.docs.filter((d) => !d.id.includes('-p')).map((d) => d.id).sort().reverse();
+    for (const old of metas.slice(6)) {
+      const m = snap.docs.find((d) => d.id === old).data();
+      for (let i = 0; i < (m.parts || 1); i++) await deleteDoc(doc(col, `${old}-p${i}`));
+      await deleteDoc(doc(col, old));
+    }
+    state.backups = undefined; // the list reloads next time Settings opens
+    if (location.hash === '#settings') { state.backups = null; loadBackups(); }
+    if (force) toast('Backup saved');
+  } catch (e) { if (force) toast('Backup failed: ' + (e.code || e.message)); }
+  backupRunning = false;
+}
+async function loadBackups() {
+  try {
+    const snap = await getDocs(userCol('backups'));
+    state.backups = snap.docs.filter((d) => !d.id.includes('-p')).map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.id < b.id ? 1 : -1));
+  } catch (e) { state.backups = []; }
+  if (location.hash === '#settings') render();
+}
+async function downloadBackup(id) {
+  try {
+    const meta = (state.backups || []).find((b) => b.id === id); if (!meta) return;
+    let json = '';
+    for (let i = 0; i < (meta.parts || 1); i++) { const d = await getDoc(doc(userCol('backups'), `${id}-p${i}`)); json += (d.data() || {}).data || ''; }
+    const data = JSON.parse(json);
+    const cats = Object.fromEntries((data.categories || []).map((c) => [c.id, c]));
+    const list = (data.expenses || []).map((e) => ({ ...e, date: new Date(e.date) }));
+    const subN = (e) => { const c = cats[e.categoryId]; const x = c && (c.subs || []).find((y) => y.id === e.subId); return x ? x.name : ''; };
+    await exportExpenses(list, (cid) => (cats[cid] || {}).name || '', 'all', subN, `My Money backup ${id}`);
+  } catch (e) { toast('Could not download: ' + (e.code || e.message)); }
+}
 let addedFixRunning = false;
 async function fixAddedDates() {
   if (addedFixRunning || !state.settingsLoaded || state.settings.addedFixV1) return;
@@ -499,11 +558,11 @@ function renderLogin(mode = 'signin', message = '') {
       <div class="error" id="loginError" role="alert">${esc(message)}</div>
       <button class="btn" type="submit" id="loginBtn">${isNew ? 'Create account' : 'Sign in'}</button>
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap">
-        <button class="link-btn" type="button" id="switchMode">${isNew ? 'I already have an account' : 'First time? Create account'}</button>
+        ${SIGNUPS_OPEN || isNew ? `<button class="link-btn" type="button" id="switchMode">${isNew ? 'I already have an account' : 'First time? Create account'}</button>` : '<span class="muted" style="font-size:13px">New here? Ask the app owner to add you.</span>'}
         ${isNew ? '' : '<button class="link-btn" type="button" id="forgot">Forgot password?</button>'}
       </div>
     </form>`;
-  $('#switchMode').onclick = () => renderLogin(isNew ? 'signin' : 'signup');
+  const sm = $('#switchMode'); if (sm) sm.onclick = () => renderLogin(isNew ? 'signin' : 'signup');
   $('#langToggle').onclick = () => { setLang(getLang() === 'km' ? 'en' : 'km'); location.reload(); };
   if (!isNew) {
     $('#forgot').onclick = async () => {
@@ -762,6 +821,35 @@ function paceLine(y, m, living) {
   const over = budget && proj > budget;
   return `<div class="insight ${over ? 'bad' : ''}">${icon('pace', 'currentColor', 15)}<span>On pace for <b>${usd0(proj)}</b> by month end${over ? ' · over budget' : ''}</span></div>`;
 }
+// Budget per category: bars for the month, with a tick for where you'd be at an even pace
+const catBudget = (id) => Number(((state.settings.catBudgets || {})[id])) || 0;
+function budgetsCard(list, y, m) {
+  const set = state.cats.filter((c) => !c.deleted && c.kind !== 'income' && catBudget(c.id) > 0);
+  if (!set.length) return `<a class="card budget-cta" href="#categories" data-catbook="personal">${icon('target', 'currentColor', 18)}<span class="grow"><b>Set a budget per category</b><span class="muted">e.g. Food $150 a month: see where you overspend</span></span>${icon('right', 'currentColor', 16)}</a>`;
+  const cur = isThisMonth(y, m);
+  const evenPct = cur ? new Date().getDate() / daysInMonth(y, m) * 100 : 100;
+  const dark = isDark();
+  const rows = set.map((c) => {
+    const spent = sum(list.filter((e) => e.categoryId === c.id)), b = catBudget(c.id), pct = spent / b * 100;
+    return { c, spent, b, pct };
+  }).sort((a, b) => b.pct - a.pct);
+  return `<div class="card budgets">
+    <div class="row"><div class="card-title">Budgets</div><a class="link-btn" href="#categories" data-catbook="personal" style="padding:0">Edit</a></div>
+    ${rows.map(({ c, spent, b, pct }) => {
+      const state2 = pct > 100 ? 'over' : pct >= 80 ? 'near' : 'ok';
+      const col = catColor(c.color, dark);
+      return `<button type="button" class="bg-row" data-catlink="${c.id}">
+        ${catTile(c, 34, 17, 10)}
+        <span class="bg-main">
+          <span class="bg-top"><span class="bg-name">${esc(c.name)}${c.book !== 'personal' ? ` <span class="muted">· ${bookLabel(c.book)}</span>` : ''}</span><span class="bg-amt"><b>${usd0(spent)}</b> <span class="muted">of ${usd0(b)}</span></span></span>
+          <span class="bg-bar ${state2}"><span style="width:${Math.min(100, pct)}%"></span>${cur ? `<i style="left:${evenPct}%" title="Even pace"></i>` : ''}</span>
+          <span class="bg-sub ${state2}">${pct > 100 ? `${usd0(spent - b)} over` : `${usd0(b - spent)} left`}<span class="muted"> · ${Math.round(pct)}%</span></span>
+        </span>
+      </button>`;
+    }).join('')}
+    ${cur ? '<div class="muted bg-key"><i></i>Line = where you\'d be at an even pace today</div>' : ''}
+  </div>`;
+}
 function cashflowCard(list, y, m) {
   const inc = received(list), out = sum(list), left = inc - out;
   const everIncome = state.expenses.some((e) => e.type === 'income');
@@ -820,6 +908,7 @@ function phoneHome() {
     </div>
     ${cashflowCard(list, y, m)}
     <div class="card cat-card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Total spent', period: { y, m } })}</div>
+    ${budgetsCard(list, y, m)}
     ${trendCard(y, m)}
     <div class="section">
       <div class="section-head"><span class="card-title">Recent</span><a href="#history">See all</a></div>
@@ -975,7 +1064,7 @@ function deskHome() {
         <div class="card cat-card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Total spent', period: { y, m } })}</div>
         <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
       </div>
-      <div class="side-col">${deskQuickAdd()}${cashflowCard(list, y, m)}${trendCard(y, m)}</div>
+      <div class="side-col">${deskQuickAdd()}${budgetsCard(list, y, m)}${cashflowCard(list, y, m)}${trendCard(y, m)}</div>
     </div>`;
 }
 
@@ -1824,6 +1913,14 @@ function settingsScreen() {
           <button class="btn small-btn inline" type="button" id="expBtn">${icon('download', '#0A0A0A', 16)}Export</button></div>
       </div>
       <div class="muted" style="padding:0 4px">Export now and then to keep your own backup.</div></div>
+    <div class="section"><div class="section-title">Monthly backups</div>
+      <div class="list">
+        ${state.backups == null ? '<div class="list-row"><span class="grow muted">Loading…</span></div>'
+          : state.backups.length ? state.backups.map((b) => `<div class="list-row"><span class="tile" style="width:34px;height:34px;border-radius:10px;background:var(--green-tint);color:var(--green-text)">${icon('shield', 'currentColor', 17)}</span><span class="grow">${monthLabel(Number(b.id.slice(0, 4)), Number(b.id.slice(5, 7)) - 1)}<span class="muted" style="display:block;font-size:12px;font-weight:400">${plural(b.count || 0, 'entry', 'entries')}</span></span><button type="button" class="btn small-btn inline btn-plain" data-bkdl="${b.id}">${icon('download', 'currentColor', 15)}Download</button></div>`).join('')
+          : '<div class="list-row"><span class="grow muted">No backups yet.</span></div>'}
+        <div class="list-row"><span class="grow">Back up now</span><button type="button" class="btn small-btn inline" id="bkNow">${icon('shield', '#0A0A0A', 15)}Back up</button></div>
+      </div>
+      <div class="muted" style="padding:0 4px">A full copy of your money is saved in your account once a month, automatically. The last 6 are kept. Download one as Excel any time.</div></div>
     <div class="section"><div class="section-title">This device</div>
       <div class="list">
         <div class="list-row"><span class="grow">Renewal reminders</span>${notif ? `<span class="val">${notif}</span>` : '<button class="btn btn-plain small-btn inline" type="button" id="notifBtn">Turn on</button>'}</div>
@@ -1834,6 +1931,9 @@ function settingsScreen() {
       <button class="btn btn-plain" type="button" id="signOut">Sign out</button></div>`;
 }
 function bindSettings() {
+  if (state.backups === undefined) { state.backups = null; loadBackups(); }
+  $$('[data-bkdl]').forEach((b) => { b.onclick = () => downloadBackup(b.dataset.bkdl); });
+  const bn = $('#bkNow'); if (bn) bn.onclick = async () => { bn.disabled = true; await maybeBackup(true); };
   const hd = $('#sHistDrag'); if (hd) hd.onclick = () => { saveSettings({ histDrag: state.settings.histDrag === false }); render(); };
   $$('[data-theme-choice]').forEach((b) => { b.onclick = () => { setTheme(b.dataset.themeChoice); render(); }; });
   $$('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); location.reload(); }; });
@@ -1907,6 +2007,7 @@ function categoriesScreen() {
     form = `<div class="card" id="catForm">
       <div class="row"><div class="card-title">Edit category</div><span class="muted">${plural(used, 'expense', 'expenses')}</span></div>
       <label class="field"><span>Name</span><input id="ncName" value="${esc(ed.name)}" maxlength="30"></label>
+      ${ed.kind === 'income' ? '' : `<label class="field"><span>Monthly budget <span class="muted" style="font-weight:400">· USD, leave empty for none</span></span><input id="ecBudget" class="input" inputmode="decimal" placeholder="e.g. 150" value="${catBudget(ed.id) || ''}"></label>`}
       <div class="field"><span>Sub categories <span class="muted" style="font-weight:400">· for digging in, not shown on charts</span></span>
         <div class="sub-edit">
           ${subsOf(ed.id).map((x) => {
@@ -2090,6 +2191,11 @@ function bindCategories() {
     saveSubs(ed.id, subsOf(ed.id).map((x) => x.id === inp.dataset.subname ? { ...x, name } : x)); toast('Sub category renamed');
   }; });
   $$('[data-subdel]').forEach((b) => { b.onclick = () => deleteSub(ed.id, b.dataset.subdel); });
+  const eb = $('#ecBudget'); if (eb) eb.onchange = () => {
+    const v = Number(String(eb.value).replace(/[^0-9.]/g, '')) || 0;
+    const all = { ...(state.settings.catBudgets || {}) }; if (v > 0) all[ed.id] = v; else delete all[ed.id];
+    saveSettings({ catBudgets: all }); toast(v > 0 ? 'Budget saved' : 'Budget removed');
+  };
   const addSubCat = () => {
     const name = ($('#subAddName').value || '').trim(); if (!name) { $('#subAddName').focus(); return; }
     if (subsOf(ed.id).some((x) => x.name.toLowerCase() === name.toLowerCase())) { toast('That sub category already exists'); return; }
@@ -2135,6 +2241,7 @@ const PARENT = { import: 'house', categories: 'settings', sub: 'subs', subedit: 
 function currentRoute() {
   const h = location.hash.replace('#', '');
   if (h === 'add') return { name: 'add' };
+  if (h === 'add-income') return { name: 'add', kind: 'income' }; // app-icon shortcut
   if (h.startsWith('edit/')) return { name: 'edit', id: h.slice(5) };
   if (h === 'sub') return { name: 'sub' };
   if (h.startsWith('sub/')) return { name: 'subedit', id: h.slice(4) };
@@ -2149,7 +2256,7 @@ function render() {
   const desk = isDesk();
   addKeyHandler = null;
 
-  if (r.name === 'add' && !state.form) state.form = newForm('personal');
+  if (r.name === 'add' && !state.form) state.form = newForm('personal', null, r.kind || 'expense');
   if (r.name === 'edit' && (!state.form || state.form.id !== r.id)) {
     if (!state.loaded) { app.innerHTML = '<div class="loading">Loading…</div>'; return; }
     state.form = newForm('personal', r.id);
