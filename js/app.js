@@ -667,13 +667,19 @@ function bindCharts() {
   });
 }
 
+// Coloured book badge: Personal (green), House and Business (their chart colours)
+function bookBadge(book) {
+  const col = book === 'personal' ? { fg: 'var(--green-text)', tint: 'var(--green-tint)' } : (() => { const c = catColor(bookColor(book), isDark()); return { fg: c.ink, tint: c.tint }; })();
+  const ic = book === 'house' ? 'build' : book === 'business' ? 'coins' : 'caretaker';
+  return `<span class="book-badge" style="color:${col.fg};background:${col.tint}">${catIcon(ic, 'currentColor', 12)}${bookLabel(book)}</span>`;
+}
 function expenseRow(e, showAdded = false) {
   const c = cat(e.categoryId);
   const sn = subName(e);
-  const sub = [e.book !== 'personal' ? bookLabel(e.book) : '', e.note || sn ? esc(c.name) + (e.note && sn ? ' › ' + esc(sn) : '') : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
+  const sub = [!showAdded && e.book !== 'personal' ? bookLabel(e.book) : '', e.note || sn ? esc(c.name) + (e.note && sn ? ' › ' + esc(sn) : '') : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
   return `<button class="exp-row" type="button" data-edit="${e.id}">
     ${catTile(c, 40, 20, 12)}
-    <span class="grow"><span class="exp-title">${esc(e.note || sn || c.name)}</span>${sub ? `<span class="exp-sub">${sub}</span>` : ''}${showAdded ? `<span class="exp-added">Added ${addedLabel(e.created)}</span>` : ''}</span>
+    <span class="grow"><span class="exp-title">${esc(e.note || sn || c.name)}</span>${sub ? `<span class="exp-sub">${sub}</span>` : ''}${showAdded ? `<span class="exp-added">${bookBadge(e.book)}<span>Added ${addedLabel(e.created)}</span></span>` : ''}</span>
     <span class="exp-amt">${amtHTML(e)}</span>
   </button>`;
 }
@@ -840,7 +846,7 @@ function deskTable(list, withDate, withActions) {
       ${withDate ? `<td class="muted">${shortDay(e.date)}</td>` : ''}
       <td class="strong">${esc(e.note || c.name)}${sub ? `<div class="exp-sub">${sub}</div>` : ''}</td>
       <td>${catChip(c)}${subName(e) ? `<span class="sub-tag">${esc(subName(e))}</span>` : ''}</td>
-      ${withActions ? `<td class="muted">${bookLabel(e.book)}</td><td class="muted small-td">${addedLabel(e.created)}</td>` : ''}
+      ${withActions ? `<td>${bookBadge(e.book)}</td><td class="muted small-td">${addedLabel(e.created)}</td>` : ''}
       <td class="r strong">${amtHTML(e)}</td>
       ${withActions ? `<td class="r actions"><button type="button" class="mini" data-edit="${e.id}" aria-label="Edit">${icon('edit', 'currentColor', 15)}</button><button type="button" class="mini danger" data-del="${e.id}" aria-label="Delete">${icon('trash', 'currentColor', 15)}</button></td>` : ''}
     </tr>`;

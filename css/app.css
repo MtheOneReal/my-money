@@ -589,3 +589,7 @@ body:has(.cat-edit.dragging) { user-select: none; -webkit-user-select: none; }
 .cat-btn.shift { transition: transform .18s ease; }
 .cat-btn.lifted { position: relative; z-index: 5; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18); transition: none; }
 .cat-btn.lifted.snap { transition: transform .16s ease; }
+
+/* Book badge in History */
+.book-badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.exp-added { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
