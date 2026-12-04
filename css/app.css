@@ -572,3 +572,9 @@ button.leg-row:hover, .leg-row.on { background: var(--field); }
 /* Save always visible at the bottom of the Add screen */
 .save-bar { position: sticky; bottom: 0; z-index: 6; padding: 10px 0 calc(12px + env(safe-area-inset-bottom)); margin-top: -4px; background: linear-gradient(to bottom, transparent, var(--bg) 14px); }
 .save-bar .btn { width: 100%; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); }
+
+/* Drag to reorder categories */
+.drag { width: 28px; height: 40px; margin-left: -6px; display: flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--text-2); cursor: grab; touch-action: none; border-radius: 8px; flex-shrink: 0; }
+.drag:hover { background: var(--field); color: var(--text); }
+.cat-edit.dragging { position: relative; z-index: 5; background: var(--card); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16); border-radius: 14px; margin: 0 -10px; padding: 0 10px; border-bottom-color: transparent; }
+.cat-edit.dragging .drag { cursor: grabbing; color: var(--green-text); }

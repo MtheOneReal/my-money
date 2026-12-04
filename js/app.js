@@ -107,6 +107,7 @@ function icon(name, color = 'currentColor', size = 22) {
     up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
     sub: '<path d="M6 4v10a3 3 0 0 0 3 3h9M14 13l4 4-4 4"/>',
     check: '<path d="M5 12l5 5 9-10"/>',
+    grip: '<circle cx="9" cy="6" r="1.4" fill="currentColor"/><circle cx="15" cy="6" r="1.4" fill="currentColor"/><circle cx="9" cy="12" r="1.4" fill="currentColor"/><circle cx="15" cy="12" r="1.4" fill="currentColor"/><circle cx="9" cy="18" r="1.4" fill="currentColor"/><circle cx="15" cy="18" r="1.4" fill="currentColor"/>',
     star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" stroke-linejoin="round"/>',
     starfill: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="currentColor" stroke-linejoin="round"/>',
     chevdown: '<path d="M6 9l6 6 6-6"/>',
@@ -1551,7 +1552,8 @@ function categoriesScreen() {
     const col = catColor(c.color, dark);
     const isFav = favs.includes(c.id);
     const star = c.kind === 'income' || c.hidden ? '<span style="width:36px"></span>' : `<button type="button" class="mini show star ${isFav ? 'on' : ''}" data-fav="${c.id}" aria-pressed="${isFav}" aria-label="${isFav ? 'Remove from my 4' : 'Add to my 4'}" title="${isFav ? 'On the Add screen' : 'Show on the Add screen'}">${icon(isFav ? 'starfill' : 'star', 'currentColor', 16)}</button>`;
-    return `<div class="cat-edit ${c.hidden ? 'is-hidden' : ''} ${ed && ed.id === c.id ? 'editing' : ''}">
+    return `<div class="cat-edit ${c.hidden ? 'is-hidden' : ''} ${ed && ed.id === c.id ? 'editing' : ''}" data-row="${c.id}">
+      <button type="button" class="drag" data-drag="${c.id}" aria-label="Move ${esc(c.name)} (drag, or use the arrow keys)" title="Drag to reorder">${icon('grip', 'currentColor', 18)}</button>
       <span class="tile" style="width:36px;height:36px;border-radius:11px;background:${col.tint}">${catIcon(c.icon, col.ink, 18)}</span>
       <button type="button" class="cat-name" data-editcat="${c.id}">${esc(c.name)}${c.kind === 'income' ? ' <span class="muted">· money in</span>' : ''}${c.hidden ? ' <span class="muted">· hidden</span>' : ''}</button>
       ${star}
@@ -1618,9 +1620,54 @@ function categoriesScreen() {
     </div>
     ${book !== 'personal' ? `<div class="card book-color"><div class="row"><div class="card-title">${bookLabel(book)} colour on Home charts</div><span class="swatch big" style="background:${catColor(bookColor(book), dark).fg}"></span></div>${swatchRow(bookColor(book), 'bcolor', 'bcustom')}</div>` : ''}
     <div class="card fav-hint">${icon('starfill', 'currentColor', 16)}<span>Tap the star to choose the <b>4 categories</b> on the Add screen. The rest are under <b>All categories</b>.</span></div>
-    <div class="list">${rows}</div>
-    <div class="muted" style="padding:0 4px">Tap a category to change its name, colour or icon, or to delete it. Hidden categories disappear from the Add screen but keep their past expenses.</div>
+    <div class="list" id="catList">${rows}</div>
+    <div class="muted" style="padding:0 4px">Drag ${icon('grip', 'currentColor', 14)} to change the order. Tap a category to change its name, colour or icon, or to delete it. Hidden categories disappear from the Add screen but keep their past expenses.</div>
     ${form}`;
+}
+// Drag a category row by its handle to reorder (mouse and touch); arrow keys move it too
+function saveCatOrder() {
+  const ids = $$('#catList [data-row]').map((r) => r.dataset.row);
+  const b = writeBatch(db);
+  ids.forEach((id, i) => { if ((cat(id).order || 0) !== i + 1) b.update(doc(userCol('categories'), id), { order: i + 1 }); });
+  b.commit().catch((e) => toast('Not saved: ' + (e.code || e.message)));
+}
+function bindCatDrag() {
+  const list = $('#catList'); if (!list) return;
+  $$('[data-drag]').forEach((h) => {
+    h.onpointerdown = (ev) => {
+      if (ev.button !== undefined && ev.button !== 0) return;
+      ev.preventDefault();
+      const row = h.closest('[data-row]');
+      const start = $$('#catList [data-row]').map((r) => r.dataset.row).join();
+      let lastY = ev.clientY, offset = 0;
+      row.classList.add('dragging');
+      h.setPointerCapture(ev.pointerId);
+      const move = (e) => {
+        offset += e.clientY - lastY; lastY = e.clientY;
+        row.style.transform = `translateY(${offset}px)`;
+        const prev = row.previousElementSibling, next = row.nextElementSibling;
+        if (next && offset > next.offsetHeight / 2) { const hgt = next.offsetHeight; list.insertBefore(next, row); offset -= hgt; row.style.transform = `translateY(${offset}px)`; }
+        else if (prev && offset < -prev.offsetHeight / 2) { const hgt = prev.offsetHeight; list.insertBefore(row, prev); offset += hgt; row.style.transform = `translateY(${offset}px)`; }
+        // keep the dragged row in view on a phone
+        if (e.clientY < 80) window.scrollBy(0, -12); else if (e.clientY > window.innerHeight - 90) window.scrollBy(0, 12);
+      };
+      const up = () => {
+        h.onpointermove = null; h.onpointerup = null; h.onpointercancel = null;
+        row.classList.remove('dragging'); row.style.transform = '';
+        if ($$('#catList [data-row]').map((r) => r.dataset.row).join() !== start) { saveCatOrder(); toast('Order saved'); }
+      };
+      h.onpointermove = move; h.onpointerup = up; h.onpointercancel = up;
+    };
+    h.onkeydown = (ev) => {
+      if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+      ev.preventDefault();
+      const row = h.closest('[data-row]');
+      const other = ev.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
+      if (!other) return;
+      if (ev.key === 'ArrowUp') list.insertBefore(row, other); else list.insertBefore(other, row);
+      h.focus(); saveCatOrder();
+    };
+  });
 }
 function bindCategories() {
   $$('[data-cbook]').forEach((b) => { b.onclick = () => { state.catBook = b.dataset.cbook; state.newCat = null; state.editCat = null; render(); }; });
@@ -1634,6 +1681,7 @@ function bindCategories() {
   const setBook = (v) => { saveSettings({ bookColors: { ...(state.settings.bookColors || {}), [state.catBook]: v } }); render(); };
   $$('[data-bcolor]').forEach((b) => { b.onclick = () => setBook(b.dataset.bcolor); });
   $$('[data-bcustom]').forEach((inp) => { inp.onchange = () => setBook(inp.value); });
+  bindCatDrag();
   $$('[data-fav]').forEach((b) => { b.onclick = () => {
     const book = state.catBook, id = b.dataset.fav;
     let favs = favCats(book).slice();
