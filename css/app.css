@@ -654,3 +654,4 @@ body:has(.h-lift) { user-select: none; -webkit-user-select: none; }
 .quick .sub-row .pay-lbl { max-width: 80px; }
 .quick .note-row .note { height: 44px; }
 .quick .pay-row .seg { flex: 1; }
+@media (hover: hover) { tr[data-day][data-edit] { cursor: grab; } }

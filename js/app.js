@@ -2231,7 +2231,8 @@ function bindHistDrag() {
       let timer = 0, lastEv = ev, raf = 0, from, to, tops, hts, startY;
       const pageY = (e) => e.clientY + window.scrollY;
       const stopWait = () => { clearTimeout(timer); window.removeEventListener('pointermove', wait); window.removeEventListener('pointerup', stopWait); window.removeEventListener('pointercancel', stopWait); };
-      const wait = (e) => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 8) stopWait(); };
+      // mouse: start dragging as soon as it moves; touch: press and hold first (a swipe still scrolls)
+      const wait = (e) => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > (ev.pointerType === 'mouse' ? 5 : 8)) { if (ev.pointerType === 'mouse') { lastEv = e; start(); } else stopWait(); } };
       const noScroll = (e) => e.preventDefault();
       const layout = () => {
         const raw = pageY(lastEv) - startY;
@@ -2265,16 +2266,19 @@ function bindHistDrag() {
           if (state.renderPending) { state.renderPending = false; render(); }
         }, 170);
       };
-      timer = setTimeout(() => {
+      const start = () => {
         stopWait();
         state.dragging = true;
         tops = rows.map((r) => r.getBoundingClientRect().top + window.scrollY); hts = rows.map((r) => r.getBoundingClientRect().height);
-        from = rows.indexOf(row); to = from; startY = pageY(lastEv);
+        from = rows.indexOf(row); to = from; startY = pageY(ev);
         row.classList.add('h-lift'); rows.forEach((r) => { if (r !== row) r.classList.add('h-shift'); });
         if (navigator.vibrate) navigator.vibrate(15);
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', drop); window.addEventListener('pointercancel', drop);
         document.addEventListener('touchmove', noScroll, { passive: false });
-      }, 450);
+        layout();
+      };
+      if (ev.pointerType === 'mouse') ev.preventDefault(); // no text selection while dragging with a mouse
+      timer = setTimeout(start, 450);
       window.addEventListener('pointermove', wait); window.addEventListener('pointerup', stopWait); window.addEventListener('pointercancel', stopWait);
     };
     row.oncontextmenu = (e) => { if (state.settings.histDrag !== false) e.preventDefault(); };
