@@ -28,6 +28,10 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+
+  // Business chart
+  'Put in vs got back': 'ដាក់ចូល និងទទួលមកវិញ', 'Paid back': 'បានសងមកវិញ', 'Running total': 'សរុបបូកបន្ត', 'Break-even': 'ចំណុចរួចដើម',
+  '12 months': '12 ខែ', 'fully paid back': 'បានមកវិញគ្រប់ចំនួន', 'Put in': 'ដាក់ចូល', 'Got back': 'ទទួលមកវិញ',
   'Press and hold a category to move it': 'ចុចឱ្យជាប់លើប្រភេទដើម្បីផ្លាស់ទី', 'Order saved': 'បានរក្សាទុកលំដាប់', 'Drag to reorder': 'អូសដើម្បីប្តូរលំដាប់', 'Drag': 'អូស', 'to change the order. Tap a category to change its name, colour or icon, or to delete it. Hidden categories disappear from the Add screen but keep their past expenses.': 'ដើម្បីប្តូរលំដាប់។ ចុចលើប្រភេទដើម្បីប្តូរឈ្មោះ ពណ៌ ឬរូបតំណាង ឬលុប។ ប្រភេទដែលលាក់នឹងមិនបង្ហាញលើទំព័របន្ថែម ប៉ុន្តែចំណាយចាស់នៅរក្សាទុក។',
 
   // My 4 categories
@@ -195,6 +199,10 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^(.+) back of (.+) put in$/, (m) => `ទទួលមកវិញ ${m[1]} ក្នុងចំណោម ${m[2]} ដែលបានដាក់ចូល`],
+  [/^· (.+) to go$/, (m) => `· នៅសល់ ${m[1]}`],
+  [/^Put in (\$.+)$/, (m) => `ដាក់ចូល ${m[1]}`],
+  [/^Got back (\$.+)$/, (m) => `ទទួលមកវិញ ${m[1]}`],
   [/^Move (.+) \(drag, or use the arrow keys\)$/, (m) => `ផ្លាស់ទី ${tr(m[1])} (អូស ឬប្រើគ្រាប់ចុចព្រួញ)`],
   [/^All categories \((\d+)\)$/, (m) => `ប្រភេទទាំងអស់ (${m[1]})`],
   [/^(.+) by sub category$/, (m) => `${tr(m[1])} តាមប្រភេទរង`],

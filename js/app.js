@@ -1051,6 +1051,88 @@ function projSwitch(active) {
     <a href="#business" class="seg-link" aria-pressed="${active === 'business'}">Business</a>
   </div>`;
 }
+// Put in vs got back: monthly bars + payback line (running total) + payback progress
+const MON3 = (y, m) => monthLabel(y, m).split(' ')[0].slice(0, 3);
+function bizChart(all) {
+  if (!all.length) return '';
+  const first = all.reduce((a, e) => (e.date < a ? e.date : a), all[0].date);
+  const months = [];
+  for (let d = new Date(first.getFullYear(), first.getMonth(), 1); d <= now; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+    const l = all.filter((e) => sameMonth(e.date, d.getFullYear(), d.getMonth()));
+    months.push({ y: d.getFullYear(), m: d.getMonth(), out: sum(l), got: received(l) });
+  }
+  let run = 0; months.forEach((x) => { run += x.got - x.out; x.net = run; });
+  const span = state.bizSpan || '12';
+  const shown = span === 'all' ? months : months.slice(-12);
+  while (shown.length < 6) { const f = shown[0]; const d = new Date(f.y, f.m - 1, 1); shown.unshift({ y: d.getFullYear(), m: d.getMonth(), out: 0, got: 0, net: 0, pad: true }); }
+  const totOut = sum(all), totGot = received(all), net = totGot - totOut;
+  const pct = totOut ? Math.min(100, Math.round(totGot / totOut * 100)) : 0;
+  const maxBar = Math.max(1, ...shown.map((x) => Math.max(x.out, x.got)));
+  // payback line scale
+  const nets = shown.map((x) => x.net);
+  let lo = Math.min(0, ...nets), hi = Math.max(0, ...nets); if (hi === lo) hi = lo + 1;
+  const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+  const n = shown.length, X = (i) => (i + 0.5) / n * 100, Y = (v) => (hi - v) / (hi - lo) * 100;
+  const pts = shown.map((x, i) => [X(i), Y(x.net)]);
+  // smooth curve through the points
+  let d = `M ${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], cx = (x0 + x1) / 2; d += ` C ${cx} ${y0}, ${cx} ${y1}, ${x1} ${y1}`; }
+  const z = Y(0);
+  const area = `${d} L ${pts[n - 1][0]} ${z} L ${pts[0][0]} ${z} Z`;
+  const last = shown[n - 1];
+  const many = n > 14;
+  const cols = shown.map((x, i) => `<button type="button" class="bc-col ${x.pad ? 'pad' : ''}" data-bm="${i}" aria-label="${monthLabel(x.y, x.m)}">
+      <span class="bc-bars"><span class="bc-b out" style="height:${x.out ? Math.max(3, x.out / maxBar * 100) : 0}%"></span><span class="bc-b in" style="height:${x.got ? Math.max(3, x.got / maxBar * 100) : 0}%"></span></span>
+      <span class="bc-lbl">${many && i % 2 ? '' : MON3(x.y, x.m)}${x.m === 0 || i === 0 ? `<i>${String(x.y).slice(2)}</i>` : ''}</span>
+    </button>`).join('');
+  const info = (x) => `<b>${monthLabel(x.y, x.m)}</b><span><i class="dot-o"></i>Put in ${usd(x.out)}</span><span><i class="dot-g"></i>Got back ${usd(x.got)}</span><span>Running total <b class="${x.net >= 0 ? 'amt-in' : 'amt-neg'}">${x.net >= 0 ? '+' : '−'}${usd(Math.abs(x.net))}</b></span>`;
+  state._bizMonths = shown; state._bizInfo = info;
+  return `<div class="card biz-chart">
+    <div class="row"><div class="card-title">Put in vs got back</div>
+      ${months.length > 12 ? `<div class="seg small" role="group" aria-label="Range"><button type="button" data-bspan="12" aria-pressed="${span === '12'}">12 months</button><button type="button" data-bspan="all" aria-pressed="${span === 'all'}">All</button></div>` : ''}</div>
+    <div class="payback">
+      <div class="pb-top"><span>Paid back</span><b>${pct}%</b></div>
+      <div class="pb-bar"><span style="width:${pct}%"></span></div>
+      <div class="pb-sub muted">${usd(totGot)} back of ${usd(totOut)} put in${net >= 0 ? ' · <b class="amt-in">fully paid back</b>' : ` · ${usd(-net)} to go`}</div>
+    </div>
+    <div class="bc-info" id="bcInfo">${info(last)}</div>
+    <div class="bc-wrap">
+      <div class="bc-cols">${cols}</div>
+    </div>
+    <div class="bc-key"><span><i class="dot-o"></i>Put in</span><span><i class="dot-g"></i>Got back</span><span><i class="dash"></i>Running total</span></div>
+    <div class="bc-line">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="bcUp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3CCB5A" stop-opacity=".35"/><stop offset="1" stop-color="#3CCB5A" stop-opacity="0"/></linearGradient>
+          <linearGradient id="bcDn" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FF7A2F" stop-opacity=".3"/><stop offset="1" stop-color="#FF7A2F" stop-opacity="0"/></linearGradient>
+          <clipPath id="bcAbove"><rect x="0" y="0" width="100" height="${z}"/></clipPath>
+          <clipPath id="bcBelow"><rect x="0" y="${z}" width="100" height="${100 - z}"/></clipPath>
+        </defs>
+        <path d="${area}" fill="url(#bcUp)" clip-path="url(#bcAbove)"/>
+        <path d="${area}" fill="url(#bcDn)" clip-path="url(#bcBelow)"/>
+        <line x1="0" x2="100" y1="${z}" y2="${z}" class="bc-zero" vector-effect="non-scaling-stroke"/>
+        <path d="${d}" fill="none" class="bc-path" clip-path="url(#bcAbove)" stroke="#3CCB5A" vector-effect="non-scaling-stroke"/>
+        <path d="${d}" fill="none" class="bc-path" clip-path="url(#bcBelow)" stroke="#FF7A2F" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <span class="bc-zero-lbl" style="top:calc(10px + (100% - 20px) * ${(z / 100).toFixed(4)})">Break-even</span>
+      <span class="bc-dot ${last.net >= 0 ? 'up' : 'dn'}" style="left:${pts[n - 1][0]}%;top:calc(10px + (100% - 20px) * ${(pts[n - 1][1] / 100).toFixed(4)})"></span>
+      <span class="bc-end ${last.net >= 0 ? 'up' : 'dn'}" style="top:calc(10px + (100% - 20px) * ${(pts[n - 1][1] / 100).toFixed(4)})">${last.net >= 0 ? '+' : '−'}${usd0(Math.abs(last.net))}</span>
+      <span class="bc-hover" id="bcHover"></span>
+    </div>
+  </div>`;
+}
+function bindBizChart() {
+  const box = document.querySelector('.biz-chart'); if (!box) return;
+  const info = $('#bcInfo'), months = state._bizMonths, hov = $('#bcHover');
+  const show = (i) => {
+    const x = months[i]; if (!x) return;
+    info.innerHTML = state._bizInfo(x);
+    $$('.bc-col').forEach((c) => c.classList.toggle('on', Number(c.dataset.bm) === i));
+    if (hov) { hov.style.left = ((i + 0.5) / months.length * 100) + '%'; hov.style.opacity = 1; }
+  };
+  $$('.bc-col').forEach((c) => { const i = Number(c.dataset.bm); c.onmouseenter = () => show(i); c.onclick = () => show(i); });
+  $$('[data-bspan]').forEach((b) => { b.onclick = () => { state.bizSpan = b.dataset.bspan; render(); }; });
+}
 function businessScreen(desk) {
   const all = state.expenses.filter((e) => e.book === 'business');
   const r = state.bizRange;
@@ -1091,9 +1173,10 @@ function businessScreen(desk) {
       <div><h1 class="title" style="margin:0">Business</h1><p class="muted" style="margin:4px 0 0">My own money in the suits business</p></div>
       <button class="round-btn green" type="button" id="addBizTop" aria-label="Add business entry">${icon('plus', '#0A0A0A', 20)}</button>
     </div>`;
-  if (!desk) return `${head}<div class="seg" role="group" aria-label="Period">${seg}</div>${hero}${actions}${yearsCard}${catCard}`;
+  const chart = bizChart(all);
+  if (!desk) return `${head}<div class="seg" role="group" aria-label="Period">${seg}</div>${hero}${chart}${actions}${yearsCard}${catCard}`;
   return `${head}<div class="seg" role="group" aria-label="Period" style="max-width:420px">${seg}</div>
-    <div class="desk-cols"><div class="col-main">${hero}${yearsCard}</div><div class="side-col">${actions}${catCard}</div></div>`;
+    <div class="desk-cols"><div class="col-main">${hero}${chart}${yearsCard}</div><div class="side-col">${actions}${catCard}</div></div>`;
 }
 
 // =====================================================================
@@ -2021,6 +2104,7 @@ function bind(r, tab, desk) {
     $$('[data-brange]').forEach((b) => { b.onclick = () => { state.bizRange = b.dataset.brange; render(); }; });
     $('#addBizOut').onclick = () => openAdd('business');
     $('#addBizIn').onclick = () => openAdd('business', 'b-profit');
+    bindBizChart();
     $('#addBizTop').onclick = () => openAdd('business');
     $('#seeBiz').onclick = () => { state.hist = { ...state.hist, book: 'business', cat: 'all', y: 'all', q: '' }; };
   }
