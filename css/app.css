@@ -655,3 +655,8 @@ body:has(.h-lift) { user-select: none; -webkit-user-select: none; }
 .quick .note-row .note { height: 44px; }
 .quick .pay-row .seg { flex: 1; }
 @media (hover: hover) { tr[data-day][data-edit] { cursor: grab; } }
+/* table rows ignore box-shadow: lift the row as a card the same way categories do */
+tr.h-lift { filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.18)); }
+tr.h-lift > td { background: var(--card) !important; border-bottom-color: transparent !important; }
+tr.h-lift > td:first-child { border-radius: 12px 0 0 12px; }
+tr.h-lift > td:last-child { border-radius: 0 12px 12px 0; }
