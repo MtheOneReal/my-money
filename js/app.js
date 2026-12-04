@@ -191,6 +191,7 @@ async function loadUser() {
   try {
     const snap = await getDoc(ref);
     if (snap.exists() && snap.data().settings) state.settings = { ...DEFAULT_SETTINGS, ...snap.data().settings };
+    state.settingsLoaded = true;
   } catch (e) { /* offline: keep defaults */ }
   state.sync = { state: 'checking', at: null }; refreshSync();
   const slow = setTimeout(() => { if (state.sync.state === 'checking') { state.sync.state = 'slow'; refreshSync(); } }, 10000);
@@ -246,6 +247,7 @@ function listen() {
       return { id: d.id, ...x, date, created };
     }).sort((a, b) => (b.date - a.date) || (b.created - a.created));
     state.loaded = true;
+    fixAddedDates();
     render();
   }, (e) => toast('Expenses: ' + (e.code || e.message))));
 
@@ -311,6 +313,33 @@ function byCategory(list, groupHouse = false) {
 // Everything that left my pocket this month: Personal + House
 const allInMonth = (y, m) => state.expenses.filter((e) => sameMonth(e.date, y, m));
 
+// Back-dated entries: "Added" uses the transaction's own date, keeping the time of day it was entered
+let addedFixRunning = false;
+async function fixAddedDates() {
+  if (addedFixRunning || !state.settingsLoaded || state.settings.addedFixV1) return;
+  const day = (t) => { const d = new Date(t); return d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate(); };
+  const todo = state.expenses.filter((e) => e.createdAt && day(e.created) > day(e.date.getTime()));
+  addedFixRunning = true;
+  try {
+    for (let i = 0; i < todo.length; i += 400) {
+      const b = writeBatch(db);
+      todo.slice(i, i + 400).forEach((e) => {
+        const c = new Date(e.created), d = new Date(e.date);
+        d.setHours(c.getHours(), c.getMinutes(), c.getSeconds(), 0);
+        b.update(doc(userCol('expenses'), e.id), { createdAt: Timestamp.fromDate(d) });
+      });
+      await b.commit();
+    }
+    saveSettings({ addedFixV1: true });
+  } catch (e) { /* try again next time */ }
+  addedFixRunning = false;
+}
+function addedStamp(dateYmd, timeFrom = new Date()) {
+  if (dateYmd >= todayYmd()) return null;
+  const d = parseYmd(dateYmd);
+  d.setHours(timeFrom.getHours(), timeFrom.getMinutes(), timeFrom.getSeconds(), 0);
+  return Timestamp.fromDate(d);
+}
 function saveExpense(f) {
   const amount = Number(f.amount);
   const data = {
@@ -320,9 +349,12 @@ function saveExpense(f) {
   };
   if (!isIncomeCat(f.categoryId)) state.lastCat[f.book] = f.categoryId;
   state.lastPay = f.paidWith || 'cash';
-  const p = f.id
-    ? updateDoc(doc(userCol('expenses'), f.id), data)
-    : addDoc(userCol('expenses'), { ...data, source: 'manual', createdAt: serverTimestamp() });
+  let p;
+  if (f.id) {
+    const old = state.expenses.find((x) => x.id === f.id);
+    const st = old && ymd(old.date) !== f.date ? addedStamp(f.date, new Date(old.created)) : null;
+    p = updateDoc(doc(userCol('expenses'), f.id), st ? { ...data, createdAt: st } : data);
+  } else p = addDoc(userCol('expenses'), { ...data, source: 'manual', createdAt: addedStamp(f.date) || serverTimestamp() });
   p.catch((e) => toast('Not saved: ' + (e.code || e.message)));
   toast(f.id ? 'Updated' : isIncomeCat(f.categoryId) ? 'Income saved' : 'Expense saved');
 }
