@@ -28,6 +28,7 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'Monthly': 'ប្រចាំខែ', 'Yearly': 'ប្រចាំឆ្នាំ', 'Active': 'សកម្ម', 'Paused': 'ផ្អាក', 'Cancelled': 'បានបោះបង់', 'No more renewals': 'លែងបន្តទៀតហើយ', 'Subscription': 'ការជាវ', 'Repeats · Status': 'ធ្វើឡើងវិញ · ស្ថានភាព', 'Amount': 'ចំនួន',
   'New here? Ask the app owner to add you.': 'អ្នកថ្មី? សូមសុំម្ចាស់កម្មវិធីបង្កើតគណនីឱ្យ។',
 
   // Backups
@@ -210,6 +211,7 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^Renews (.+)$/, (m) => `បន្តនៅ ${tr(m[1])}`],
   [/^(\$[\d,]+) over$/, (m) => `លើស ${m[1]}`],
   [/^(\$[\d,]+) left$/, (m) => `នៅសល់ ${m[1]}`],
   [/^of (\$[\d,]+)$/, (m) => `ក្នុងចំណោម ${m[1]}`],

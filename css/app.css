@@ -682,3 +682,33 @@ tr.h-lift > td:last-child { border-radius: 0 12px 12px 0; }
 .bg-sub.near { color: #C77A00; } .bg-sub.over { color: #E0362C; }
 .bg-key { font-size: 11px; display: flex; align-items: center; gap: 6px; padding: 4px 4px 0; }
 .bg-key i { width: 2px; height: 12px; background: var(--text); opacity: .45; display: inline-block; border-radius: 1px; }
+
+/* Subscriptions: coloured Repeats and Status */
+.pill { display: inline-flex; align-items: center; height: 22px; padding: 0 10px; border-radius: 11px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pill.st-active { background: var(--green-tint); color: var(--green-text); }
+.pill.st-paused, .pill.st-cancelled { background: rgba(240, 68, 58, 0.12); color: #D92D20; }
+.pill.cyc-monthly { background: rgba(41, 121, 255, 0.12); color: #1D5FD6; }
+.pill.cyc-yearly { background: rgba(139, 92, 246, 0.14); color: #6D3FE0; }
+[data-theme="dark"] .pill.st-paused, [data-theme="dark"] .pill.st-cancelled { color: #FF7A72; }
+[data-theme="dark"] .pill.cyc-monthly { color: #7FB0FF; }
+[data-theme="dark"] .pill.cyc-yearly { color: #B79CFF; }
+.sub-pills { display: flex; gap: 6px; align-items: center; }
+.sub-pills.in-row { margin-top: 6px; }
+.sub-pills.as-col { display: none; width: 190px; flex-shrink: 0; }
+.list.dim .exp-row.sub-line { opacity: 1; }
+.list.dim .sub-line .tile, .list.dim .sub-line .exp-title, .list.dim .sub-line .exp-sub, .list.dim .sub-line .sub-amt { opacity: 0.6; }
+@media (min-width: 900px) {
+  .sub-pills.in-row { display: none; }
+  .sub-pills.as-col { display: flex; }
+}
+
+.sub-cols { display: none; }
+@media (min-width: 900px) {
+  .sub-cols { display: flex; align-items: center; gap: 12px; padding: 0 16px 0 68px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .sub-cols span:first-child { flex: 1; }
+  .sub-cols span:nth-child(2) { width: 190px; }
+}
+@media (min-width: 900px) {
+  .sub-line .sub-amt { width: 150px; flex-shrink: 0; align-items: flex-end; text-align: right; }
+  .sub-cols span:last-child { width: 150px; text-align: right; }
+}

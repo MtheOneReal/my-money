@@ -1471,17 +1471,21 @@ async function runImport() {
 // =====================================================================
 // Subscriptions
 // =====================================================================
+function subPills(s) {
+  const st = s.status || 'active';
+  const cyc = s.cycle === 'yearly' ? 'yearly' : 'monthly';
+  return `<span class="pill cyc-${cyc}">${cyc === 'yearly' ? 'Yearly' : 'Monthly'}</span><span class="pill st-${st}">${st === 'active' ? 'Active' : st === 'paused' ? 'Paused' : 'Cancelled'}</span>`;
+}
 function subRow(s) {
   const c = cat(s.categoryId);
   const d = daysUntil(s.next);
   const st = s.status || 'active';
-  const meta = st === 'active'
-    ? `${s.cycle === 'yearly' ? 'Yearly' : 'Monthly'} · renews ${shortDay(s.next)}`
-    : (st === 'paused' ? 'Paused' : 'Cancelled');
+  const meta = st === 'active' ? `Renews ${shortDay(s.next)}` : 'No more renewals';
   const per = s.cycle === 'yearly' ? `/year · ${usd(subMonthlyUSD(s))}/mo` : '/month';
-  return `<button class="exp-row" type="button" data-sub="${s.id}">
+  return `<button class="exp-row sub-line" type="button" data-sub="${s.id}">
     ${catTile(c, 40, 20, 12)}
-    <span class="grow"><span class="exp-title">${esc(s.name)}</span><span class="exp-sub">${meta}</span></span>
+    <span class="grow"><span class="exp-title">${esc(s.name)}</span><span class="exp-sub">${meta}</span><span class="sub-pills in-row">${subPills(s)}</span></span>
+    <span class="sub-pills as-col">${subPills(s)}</span>
     <span class="sub-amt"><b>${s.currency === 'KHR' ? riel(s.amount) : usd(s.amount)}</b><span class="exp-sub">${per}</span>${st === 'active' && d <= 7 ? `<span class="badge">${inDays(d)}</span>` : ''}</span>
   </button>`;
 }
@@ -1498,6 +1502,7 @@ function subsScreen(desk) {
       </div></div>`;
   const empty = !state.subs.length ? `<div class="card empty">${state.subsLoaded ? 'No subscriptions yet. Tap <b>+</b> to add one, like Netflix or iCloud.<br>Each renewal is added to your expenses automatically.' : 'Loading…'}</div>` : '';
   const lists = `
+    ${state.subs.length ? '<div class="sub-cols"><span>Subscription</span><span>Repeats · Status</span><span>Amount</span></div>' : ''}
     ${soon.length ? `<div class="section"><div class="section-title">Due soon</div><div class="list soon">${soon.map(subRow).join('')}</div></div>` : ''}
     ${later.length ? `<div class="section"><div class="section-head"><span class="section-title" style="padding:0">All subscriptions</span><span class="muted">Sorted by next renewal</span></div><div class="list">${later.map(subRow).join('')}</div></div>` : ''}
     ${inactive.length ? `<div class="section"><div class="section-title">Paused and cancelled</div><div class="list dim">${inactive.map(subRow).join('')}</div></div>` : ''}
