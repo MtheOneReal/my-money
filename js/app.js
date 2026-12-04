@@ -341,9 +341,13 @@ const FAV_MAX = 4;
 function favCats(book) {
   const out = catsOfKind(book, 'expense');
   const picked = ((state.settings.favCats || {})[book] || []).filter((id) => out.some((c) => c.id === id));
-  if (picked.length) return picked.slice(0, FAV_MAX);
-  const n = {}; state.expenses.forEach((e) => { if (e.book === book) n[e.categoryId] = (n[e.categoryId] || 0) + 1; });
-  return out.slice().sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0) || (a.order || 0) - (b.order || 0)).slice(0, FAV_MAX).map((c) => c.id);
+  let ids = picked.slice(0, FAV_MAX);
+  if (!ids.length) {
+    const n = {}; state.expenses.forEach((e) => { if (e.book === book) n[e.categoryId] = (n[e.categoryId] || 0) + 1; });
+    ids = out.slice().sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0) || (a.order || 0) - (b.order || 0)).slice(0, FAV_MAX).map((c) => c.id);
+  }
+  // shown in the order arranged in Settings → Categories
+  return out.filter((c) => ids.includes(c.id)).map((c) => c.id);
 }
 const kindOf = (catId) => (isIncomeCat(catId) ? 'income' : 'expense');
 const catsOfKind = (book, kind) => catsFor(book).filter((c) => (c.kind === 'income') === (kind === 'income'));
