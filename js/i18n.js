@@ -28,6 +28,13 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+
+  // Sub categories
+  'None': 'គ្មាន', 'New': 'ថ្មី', 'Add sub category': 'បន្ថែមប្រភេទរង', 'New sub category': 'ប្រភេទរងថ្មី', 'e.g. Breakfast': 'ឧ. អាហារពេលព្រឹក',
+  'Sub category': 'ប្រភេទរង', 'Sub categories': 'ប្រភេទរង', 'No sub category': 'គ្មានប្រភេទរង', 'All sub categories': 'ប្រភេទរងទាំងអស់',
+  '· for digging in, not shown on charts': '· សម្រាប់មើលលម្អិត មិនបង្ហាញលើក្រាហ្វ', 'New, e.g. Breakfast': 'ថ្មី ឧ. អាហារពេលព្រឹក',
+  'Sub category added': 'បានបន្ថែមប្រភេទរង', 'Sub category renamed': 'បានប្តូរឈ្មោះប្រភេទរង', 'Sub category deleted': 'បានលុបប្រភេទរង',
+  'That sub category already exists': 'ប្រភេទរងនេះមានរួចហើយ', 'Show all': 'បង្ហាញទាំងអស់', 'Sub category name': 'ឈ្មោះប្រភេទរង',
   'Add': 'បន្ថែម', 'Add an expense or income (N · I for income)': 'បន្ថែមចំណាយ ឬចំណូល (N · I សម្រាប់ចំណូល)', 'Add expense or income': 'បន្ថែមចំណាយ ឬចំណូល',
 
   // Expense | Income switch
@@ -181,6 +188,8 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^(.+) by sub category$/, (m) => `${tr(m[1])} តាមប្រភេទរង`],
+  [/^\+ (New|Add sub category)$/, (m) => `+ ${m[1] === 'New' ? 'ថ្មី' : 'បន្ថែមប្រភេទរង'}`],
   [/^(.+) has no income categories yet\.$/, (m) => `${tr(m[1])} មិនទាន់មានប្រភេទចំណូលនៅឡើយទេ។`],
   [/^No income categories in (.+)$/, (m) => `គ្មានប្រភេទចំណូលក្នុង${tr(m[1])}`],
   [/^Money in · (.+)$/, (m) => `ប្រាក់ចូល · ${tr(m[1])}`],

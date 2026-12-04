@@ -537,3 +537,27 @@ button.leg-row:hover, .leg-row.on { background: var(--field); }
   .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-stats > .stat:first-child { grid-column: span 2; }
 }
+
+/* Sub categories */
+.sub-row { display: flex; align-items: flex-start; gap: 10px; }
+.sub-row .pay-lbl { display: flex; align-items: center; gap: 4px; padding-top: 8px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.chip { height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid var(--track); background: var(--card); color: var(--text); font: 500 13px Inter, 'Khmer App', system-ui, sans-serif; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.chip.sel { background: var(--green-tint); border-color: var(--green-text); color: var(--green-text); font-weight: 600; }
+.chip.ghost { border-style: dashed; color: var(--text-2); }
+.chip-add { display: inline-flex; gap: 6px; align-items: center; }
+.chip-add input { height: 34px; width: 130px; border-radius: 17px; border: 1px solid var(--green-text); background: var(--card); color: var(--text); padding: 0 12px; font: 500 13px Inter, 'Khmer App', system-ui, sans-serif; outline: none; }
+.sub-tag { display: inline-block; margin-left: 6px; font-size: 12px; color: var(--text-2); border: 1px solid var(--track); border-radius: 10px; padding: 1px 8px; }
+.sub-break { gap: 6px; }
+.sb-row { display: grid; grid-template-columns: minmax(120px, 1.5fr) 2fr auto 40px; align-items: center; gap: 10px; background: none; border: 0; border-radius: 10px; padding: 8px 6px; cursor: pointer; color: var(--text); font: inherit; text-align: left; }
+.sb-row:hover { background: var(--field); }
+.sb-row.sel { background: var(--green-tint); }
+.sb-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-bar { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.sb-bar span { display: block; height: 100%; border-radius: 4px; }
+.sb-amt { font-size: 14px; font-weight: 700; text-align: right; }
+.sb-pct { font-size: 12px; color: var(--text-2); text-align: right; }
+.sub-edit { display: flex; flex-direction: column; gap: 8px; }
+.se-row { display: flex; gap: 8px; align-items: center; }
+.se-row .input { flex: 1; min-width: 0; height: 42px; }
+.se-n { font-size: 12px; min-width: 18px; text-align: right; }

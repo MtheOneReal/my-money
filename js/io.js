@@ -130,15 +130,15 @@ export async function parseFile(file, book, cats) {
 }
 
 // ---------- Export ----------
-export async function exportExpenses(expenses, catName, bookFilter) {
+export async function exportExpenses(expenses, catName, bookFilter, subName = () => '') {
   const XLSX = await loadXLSX();
   const list = expenses.filter((e) => bookFilter === 'all' || e.book === bookFilter)
     .slice().sort((a, b) => a.date - b.date);
-  const rows = [['Date', 'Book', 'Type', 'Category', 'Note', 'Amount', 'Currency', 'Amount (USD)', 'Paid with', 'Source']];
-  list.forEach((e) => rows.push([ymd(e.date), ({ house: 'House', business: 'Business' }[e.book] || 'Personal'), e.type === 'income' ? 'Money in' : 'Money out', catName(e.categoryId), e.note || '',
+  const rows = [['Date', 'Book', 'Type', 'Category', 'Sub category', 'Note', 'Amount', 'Currency', 'Amount (USD)', 'Paid with', 'Source']];
+  list.forEach((e) => rows.push([ymd(e.date), ({ house: 'House', business: 'Business' }[e.book] || 'Personal'), e.type === 'income' ? 'Money in' : 'Money out', catName(e.categoryId), subName(e), e.note || '',
     Number(e.amount), e.currency || 'USD', Number(e.amountUSD), ({ card: 'Credit card', bank: 'Bank' }[e.paidWith] || 'Cash'), e.source || 'manual']));
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 11 }, { wch: 24 }, { wch: 30 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 13 }];
+  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 11 }, { wch: 24 }, { wch: 18 }, { wch: 30 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 13 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Expenses');
   const name = bookFilter === 'all' ? 'all' : bookFilter;
