@@ -1557,7 +1557,7 @@ function bindSubForm() {
     keep();
     const amount = Number(String(f.amountStr).replace(/[^0-9.]/g, ''));
     if (!f.name.trim()) { $('#subErr').textContent = 'Type a name.'; return; }
-    if (!amount || amount <= 0) { $('#subErr').textContent = 'Type the amount.'; return; }
+    if ((!amount || amount <= 0) && f.status !== 'cancelled') { $('#subErr').textContent = 'Type the amount.'; return; } // a cancelled or free one may be $0
     if (!f.date) { $('#subErr').textContent = 'Pick the next billing date.'; return; }
     const next = parseYmd(f.date);
     const data = {
