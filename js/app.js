@@ -1637,26 +1637,63 @@ function bindCatDrag() {
     h.onpointerdown = (ev) => {
       if (ev.button !== undefined && ev.button !== 0) return;
       ev.preventDefault();
+      const rows = Array.from(list.children);
       const row = h.closest('[data-row]');
-      const start = $$('#catList [data-row]').map((r) => r.dataset.row).join();
-      let lastY = ev.clientY, offset = 0;
+      const from = rows.indexOf(row);
+      // positions measured once, at the start: the list is not touched until you let go
+      const tops = rows.map((r) => r.offsetTop), hts = rows.map((r) => r.offsetHeight);
+      const pageY = (e) => e.clientY + window.scrollY;
+      const startY = pageY(ev);
+      let lastEv = ev, to = from, raf = 0, scrollTimer = 0;
+      state.dragging = true;
       row.classList.add('dragging');
-      h.setPointerCapture(ev.pointerId);
+      rows.forEach((r) => { if (r !== row) r.classList.add('shift'); });
+      const layout = () => {
+        const dy = pageY(lastEv) - startY;
+        const min = tops[0] - tops[from], max = tops[rows.length - 1] + hts[rows.length - 1] - (tops[from] + hts[from]);
+        const d = Math.max(min, Math.min(max, dy));
+        row.style.transform = `translateY(${d}px)`;
+        const mid = tops[from] + hts[from] / 2 + d;
+        to = from;
+        rows.forEach((r, i) => {
+          if (r === row) return;
+          const m = tops[i] + hts[i] / 2;
+          let shift = 0;
+          if (i > from && mid > m) { shift = -hts[from]; to = Math.max(to, i); }
+          if (i < from && mid < m) { shift = hts[from]; to = Math.min(to, i); }
+          r.style.transform = shift ? `translateY(${shift}px)` : '';
+        });
+      };
       const move = (e) => {
-        offset += e.clientY - lastY; lastY = e.clientY;
-        row.style.transform = `translateY(${offset}px)`;
-        const prev = row.previousElementSibling, next = row.nextElementSibling;
-        if (next && offset > next.offsetHeight / 2) { const hgt = next.offsetHeight; list.insertBefore(next, row); offset -= hgt; row.style.transform = `translateY(${offset}px)`; }
-        else if (prev && offset < -prev.offsetHeight / 2) { const hgt = prev.offsetHeight; list.insertBefore(row, prev); offset += hgt; row.style.transform = `translateY(${offset}px)`; }
-        // keep the dragged row in view on a phone
-        if (e.clientY < 80) window.scrollBy(0, -12); else if (e.clientY > window.innerHeight - 90) window.scrollBy(0, 12);
+        lastEv = e;
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; layout(); });
+        // keep scrolling while held near the top or bottom of the screen
+        clearInterval(scrollTimer);
+        const edge = e.clientY < 90 ? -10 : e.clientY > window.innerHeight - 110 ? 10 : 0;
+        if (edge) scrollTimer = setInterval(() => { window.scrollBy(0, edge); layout(); }, 16);
       };
       const up = () => {
-        h.onpointermove = null; h.onpointerup = null; h.onpointercancel = null;
-        row.classList.remove('dragging'); row.style.transform = '';
-        if ($$('#catList [data-row]').map((r) => r.dataset.row).join() !== start) { saveCatOrder(); toast('Order saved'); }
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        clearInterval(scrollTimer); cancelAnimationFrame(raf);
+        // snap into the slot
+        const target = to > from ? tops[to] + hts[to] - hts[from] - tops[from] : tops[to] - tops[from];
+        row.classList.add('snap');
+        row.style.transform = `translateY(${target}px)`;
+        setTimeout(() => {
+          rows.forEach((r) => { r.classList.remove('shift', 'dragging', 'snap'); r.style.transform = ''; });
+          if (to !== from) {
+            if (to > from) list.insertBefore(row, rows[to].nextSibling); else list.insertBefore(row, rows[to]);
+            saveCatOrder(); toast('Order saved');
+          }
+          state.dragging = false;
+          if (state.renderPending) { state.renderPending = false; render(); }
+        }, 160);
       };
-      h.onpointermove = move; h.onpointerup = up; h.onpointercancel = up;
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
     };
     h.onkeydown = (ev) => {
       if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
@@ -1783,6 +1820,7 @@ function currentRoute() {
 }
 
 function render() {
+  if (state.dragging) { state.renderPending = true; return; }
   if (!state.user) return;
   const r = currentRoute();
   const desk = isDesk();
