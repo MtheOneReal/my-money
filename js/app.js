@@ -1326,12 +1326,12 @@ function addScreen() {
   };
   let catBtns;
   if (!shown.length) catBtns = noIncomeCats(f.book);
-  else if (inc || shown.length <= FAV_MAX) catBtns = `<div class="cat-grid-btns">${shown.map(btn).join('')}</div>`;
+  else if (inc || shown.length <= FAV_MAX) catBtns = `<div class="cat-grid-btns" id="catGrid">${shown.map(btn).join('')}</div>`;
   else {
     const favs = favCats(f.book).map((id) => shown.find((c) => c.id === id)).filter(Boolean);
     const selOther = f.categoryId && !favs.some((c) => c.id === f.categoryId) ? cat(f.categoryId) : null;
     const open = !!state.allCats;
-    catBtns = `<div class="cat-grid-btns">${(open ? shown : favs).map(btn).join('')}</div>
+    catBtns = `<div class="cat-grid-btns" id="catGrid">${(open ? shown : favs).map(btn).join('')}</div>
       <button type="button" class="all-cats ${selOther && !open ? 'has-sel' : ''}" id="allCats" aria-expanded="${open}">
         ${selOther && !open ? `<span class="ac-sel">${catIcon(selOther.icon, 'currentColor', 16)}${esc(selOther.name)}</span><span class="grow"></span>` : ''}
         <span>${open ? 'Show my 4' : `All categories (${shown.length})`}</span>${icon(open ? 'chevup' : 'chevdown', 'currentColor', 16)}
@@ -1383,6 +1383,74 @@ function addScreen() {
     <div class="save-bar"><button class="btn" type="button" id="saveBtn">${f.id ? 'Save changes' : inc ? 'Save income' : 'Save expense'}</button></div>
   </div>`;
 }
+// Press and hold a category button on the Add screen, then drag it to a new spot.
+// The new order is saved the same as in Settings → Categories.
+function saveOrderOf(visibleIds) {
+  const book = cat(visibleIds[0]).book;
+  const full = catsFor(book, true).map((c) => c.id);
+  const slots = full.map((id, i) => (visibleIds.includes(id) ? i : -1)).filter((i) => i >= 0);
+  slots.forEach((slot, k) => { full[slot] = visibleIds[k]; });
+  const b = writeBatch(db);
+  full.forEach((id, i) => { if ((cat(id).order || 0) !== i + 1) b.update(doc(userCol('categories'), id), { order: i + 1 }); });
+  b.commit().catch((e) => toast('Not saved: ' + (e.code || e.message)));
+}
+function bindCatHold() {
+  const grid = $('#catGrid'); if (!grid) return;
+  const btns = Array.from(grid.querySelectorAll('[data-cat]'));
+  if (btns.length < 2) return;
+  btns.forEach((btn) => {
+    btn.onpointerdown = (ev) => {
+      if (ev.button !== undefined && ev.button !== 0) return;
+      const sx = ev.clientX, sy = ev.clientY;
+      let timer = 0, dragging = false, lastEv = ev, rects, from, to, raf = 0;
+      const cancelWait = () => { clearTimeout(timer); window.removeEventListener('pointermove', wait); window.removeEventListener('pointerup', cancelWait); window.removeEventListener('pointercancel', cancelWait); };
+      const wait = (e) => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 8) cancelWait(); };
+      const noScroll = (e) => { if (dragging) e.preventDefault(); };
+      const layout = () => {
+        const dx = lastEv.clientX - sx, dy = lastEv.clientY - sy;
+        btn.style.transform = `translate(${dx}px, ${dy}px) scale(1.06)`;
+        const cx = rects[from].left + rects[from].width / 2 + dx, cy = rects[from].top + rects[from].height / 2 + dy;
+        let best = from, bd = Infinity;
+        rects.forEach((r, i) => { const d = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy); if (d < bd) { bd = d; best = i; } });
+        to = best;
+        const order = btns.map((_, i) => i).filter((i) => i !== from); order.splice(to, 0, from);
+        order.forEach((orig, slot) => { if (orig === from) return; const a = rects[orig], b2 = rects[slot]; btns[orig].style.transform = (a.left !== b2.left || a.top !== b2.top) ? `translate(${b2.left - a.left}px, ${b2.top - a.top}px)` : ''; });
+      };
+      const move = (e) => { lastEv = e; if (!raf) raf = requestAnimationFrame(() => { raf = 0; layout(); }); };
+      const drop = () => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', drop); window.removeEventListener('pointercancel', drop);
+        document.removeEventListener('touchmove', noScroll);
+        cancelAnimationFrame(raf);
+        const r = rects[to], a = rects[from];
+        btn.classList.add('snap'); btn.style.transform = `translate(${r.left - a.left}px, ${r.top - a.top}px)`;
+        state.holdDropped = true; setTimeout(() => { state.holdDropped = false; }, 400);
+        setTimeout(() => {
+          btns.forEach((b2) => { b2.classList.remove('lifted', 'snap', 'shift'); b2.style.transform = ''; });
+          grid.classList.remove('arranging');
+          state.dragging = false;
+          if (to !== from) {
+            const ids = btns.map((b2) => b2.dataset.cat); const [m] = ids.splice(from, 1); ids.splice(to, 0, m);
+            if (to > from) grid.insertBefore(btn, btns[to].nextSibling); else grid.insertBefore(btn, btns[to]);
+            saveOrderOf(ids); toast('Order saved');
+          }
+          if (state.renderPending) { state.renderPending = false; render(); }
+        }, 170);
+      };
+      timer = setTimeout(() => {
+        cancelWait();
+        dragging = true; state.dragging = true;
+        rects = btns.map((b2) => b2.getBoundingClientRect()); from = btns.indexOf(btn); to = from;
+        grid.classList.add('arranging'); btn.classList.add('lifted'); btns.forEach((b2) => { if (b2 !== btn) b2.classList.add('shift'); });
+        if (navigator.vibrate) navigator.vibrate(15);
+        layout();
+        window.addEventListener('pointermove', move); window.addEventListener('pointerup', drop); window.addEventListener('pointercancel', drop);
+        document.addEventListener('touchmove', noScroll, { passive: false });
+      }, 450);
+      window.addEventListener('pointermove', wait); window.addEventListener('pointerup', cancelWait); window.addEventListener('pointercancel', cancelWait);
+    };
+    btn.oncontextmenu = (e) => e.preventDefault();
+  });
+}
 function bindAdd() {
   const f = state.form;
   const updAmt = () => { const t = fmtAmountStr(f.amountStr, f.currency); $('#amt').textContent = t; $('#amt').style.fontSize = amtSize(t) + 'px'; };
@@ -1402,7 +1470,8 @@ function bindAdd() {
   $$('[data-book]').forEach((b) => { b.onclick = () => { if (f.book === b.dataset.book) return; f.book = b.dataset.book; f.categoryId = firstOfKind(f.book, f.kind); render(); }; });
   $$('[data-kind]').forEach((b) => { b.onclick = () => { if (f.kind === b.dataset.kind) return; f.kind = b.dataset.kind; f.categoryId = firstOfKind(f.book, f.kind); render(); }; });
   $$('.empty-kind [data-catbook]').forEach((a) => { a.onclick = () => { state.catBook = a.dataset.catbook; state.newCat = { name: '', color: 'green', icon: 'income', kind: 'income' }; state.editCat = null; state.form = null; }; });
-  $$('[data-cat]').forEach((b) => { b.onclick = () => { if (f.categoryId !== b.dataset.cat) f.subId = null; f.categoryId = b.dataset.cat; state.subAdding = false; state.allCats = false; render(); }; });
+  bindCatHold();
+  $$('[data-cat]').forEach((b) => { b.onclick = () => { if (state.holdDropped) { state.holdDropped = false; return; } if (f.categoryId !== b.dataset.cat) f.subId = null; f.categoryId = b.dataset.cat; state.subAdding = false; state.allCats = false; render(); }; });
   const ac = $('#allCats'); if (ac) ac.onclick = () => { state.allCats = !state.allCats; render(); };
   $$('[data-sub]').forEach((b) => { b.onclick = () => { f.subId = b.dataset.sub || null; render(); }; });
   const sa = $('#subAdd'); if (sa) sa.onclick = () => { state.subAdding = true; render(); setTimeout(() => $('#subNew') && $('#subNew').focus()); };

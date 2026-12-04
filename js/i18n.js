@@ -28,7 +28,7 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
-  'Order saved': 'បានរក្សាទុកលំដាប់', 'Drag to reorder': 'អូសដើម្បីប្តូរលំដាប់', 'Drag': 'អូស', 'to change the order. Tap a category to change its name, colour or icon, or to delete it. Hidden categories disappear from the Add screen but keep their past expenses.': 'ដើម្បីប្តូរលំដាប់។ ចុចលើប្រភេទដើម្បីប្តូរឈ្មោះ ពណ៌ ឬរូបតំណាង ឬលុប។ ប្រភេទដែលលាក់នឹងមិនបង្ហាញលើទំព័របន្ថែម ប៉ុន្តែចំណាយចាស់នៅរក្សាទុក។',
+  'Press and hold a category to move it': 'ចុចឱ្យជាប់លើប្រភេទដើម្បីផ្លាស់ទី', 'Order saved': 'បានរក្សាទុកលំដាប់', 'Drag to reorder': 'អូសដើម្បីប្តូរលំដាប់', 'Drag': 'អូស', 'to change the order. Tap a category to change its name, colour or icon, or to delete it. Hidden categories disappear from the Add screen but keep their past expenses.': 'ដើម្បីប្តូរលំដាប់។ ចុចលើប្រភេទដើម្បីប្តូរឈ្មោះ ពណ៌ ឬរូបតំណាង ឬលុប។ ប្រភេទដែលលាក់នឹងមិនបង្ហាញលើទំព័របន្ថែម ប៉ុន្តែចំណាយចាស់នៅរក្សាទុក។',
 
   // My 4 categories
   'Show my 4': 'បង្ហាញ 4 របស់ខ្ញុំ', 'Remove from my 4': 'ដកចេញពី 4 របស់ខ្ញុំ', 'Add to my 4': 'បន្ថែមទៅ 4 របស់ខ្ញុំ',

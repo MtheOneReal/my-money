@@ -582,3 +582,10 @@ button.leg-row:hover, .leg-row.on { background: var(--field); }
 .cat-edit.dragging { transition: none; }
 .cat-edit.dragging.snap { transition: transform .16s ease; }
 body:has(.cat-edit.dragging) { user-select: none; -webkit-user-select: none; }
+
+/* Press and hold to move category buttons on the Add screen */
+.cat-btn { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.cat-grid-btns.arranging .cat-btn { animation: none; }
+.cat-btn.shift { transition: transform .18s ease; }
+.cat-btn.lifted { position: relative; z-index: 5; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18); transition: none; }
+.cat-btn.lifted.snap { transition: transform .16s ease; }
