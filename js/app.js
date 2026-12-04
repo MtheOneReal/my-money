@@ -107,6 +107,10 @@ function icon(name, color = 'currentColor', size = 22) {
     up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
     sub: '<path d="M6 4v10a3 3 0 0 0 3 3h9M14 13l4 4-4 4"/>',
     check: '<path d="M5 12l5 5 9-10"/>',
+    star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" stroke-linejoin="round"/>',
+    starfill: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="currentColor" stroke-linejoin="round"/>',
+    chevdown: '<path d="M6 9l6 6 6-6"/>',
+    chevup: '<path d="M6 15l6-6 6 6"/>',
     down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
     equal: '<path d="M5 9h14M5 15h14"/>',
     pace: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-5"/>',
@@ -331,6 +335,15 @@ function removeExpense(id) {
   return true;
 }
 
+// The 4 categories shown on the Add screen: the user's picks, else the 4 used most
+const FAV_MAX = 4;
+function favCats(book) {
+  const out = catsOfKind(book, 'expense');
+  const picked = ((state.settings.favCats || {})[book] || []).filter((id) => out.some((c) => c.id === id));
+  if (picked.length) return picked.slice(0, FAV_MAX);
+  const n = {}; state.expenses.forEach((e) => { if (e.book === book) n[e.categoryId] = (n[e.categoryId] || 0) + 1; });
+  return out.slice().sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0) || (a.order || 0) - (b.order || 0)).slice(0, FAV_MAX).map((c) => c.id);
+}
 const kindOf = (catId) => (isIncomeCat(catId) ? 'income' : 'expense');
 const catsOfKind = (book, kind) => catsFor(book).filter((c) => (c.kind === 'income') === (kind === 'income'));
 const firstOfKind = (book, kind) => {
@@ -1306,7 +1319,19 @@ function addScreen() {
     const sel = c.id === f.categoryId;
     return `<button type="button" class="cat-btn ${sel ? 'sel' : ''}" data-cat="${c.id}" aria-pressed="${sel}">${catIcon(c.icon, sel ? 'currentColor' : col.ink, 22)}<span>${esc(c.name)}</span></button>`;
   };
-  const catBtns = shown.length ? `<div class="cat-grid-btns">${shown.map(btn).join('')}</div>` : noIncomeCats(f.book);
+  let catBtns;
+  if (!shown.length) catBtns = noIncomeCats(f.book);
+  else if (inc || shown.length <= FAV_MAX) catBtns = `<div class="cat-grid-btns">${shown.map(btn).join('')}</div>`;
+  else {
+    const favs = favCats(f.book).map((id) => shown.find((c) => c.id === id)).filter(Boolean);
+    const selOther = f.categoryId && !favs.some((c) => c.id === f.categoryId) ? cat(f.categoryId) : null;
+    const open = !!state.allCats;
+    catBtns = `<div class="cat-grid-btns">${(open ? shown : favs).map(btn).join('')}</div>
+      <button type="button" class="all-cats ${selOther && !open ? 'has-sel' : ''}" id="allCats" aria-expanded="${open}">
+        ${selOther && !open ? `<span class="ac-sel">${catIcon(selOther.icon, 'currentColor', 16)}${esc(selOther.name)}</span><span class="grow"></span>` : ''}
+        <span>${open ? 'Show my 4' : `All categories (${shown.length})`}</span>${icon(open ? 'chevup' : 'chevdown', 'currentColor', 16)}
+      </button>`;
+  }
   const subs = f.categoryId ? subsOf(f.categoryId) : [];
   if (f.subId && !subs.some((x) => x.id === f.subId)) f.subId = null;
   const subRow = f.categoryId ? `<div class="sub-row" aria-label="Sub category">
@@ -1350,7 +1375,7 @@ function addScreen() {
     </div>
     <div class="keypad">${keys}</div>
     <div class="error" id="addErr" role="alert"></div>
-    <button class="btn" type="button" id="saveBtn">${f.id ? 'Save changes' : inc ? 'Save income' : 'Save expense'}</button>
+    <div class="save-bar"><button class="btn" type="button" id="saveBtn">${f.id ? 'Save changes' : inc ? 'Save income' : 'Save expense'}</button></div>
   </div>`;
 }
 function bindAdd() {
@@ -1372,7 +1397,8 @@ function bindAdd() {
   $$('[data-book]').forEach((b) => { b.onclick = () => { if (f.book === b.dataset.book) return; f.book = b.dataset.book; f.categoryId = firstOfKind(f.book, f.kind); render(); }; });
   $$('[data-kind]').forEach((b) => { b.onclick = () => { if (f.kind === b.dataset.kind) return; f.kind = b.dataset.kind; f.categoryId = firstOfKind(f.book, f.kind); render(); }; });
   $$('.empty-kind [data-catbook]').forEach((a) => { a.onclick = () => { state.catBook = a.dataset.catbook; state.newCat = { name: '', color: 'green', icon: 'income', kind: 'income' }; state.editCat = null; state.form = null; }; });
-  $$('[data-cat]').forEach((b) => { b.onclick = () => { if (f.categoryId !== b.dataset.cat) f.subId = null; f.categoryId = b.dataset.cat; state.subAdding = false; render(); }; });
+  $$('[data-cat]').forEach((b) => { b.onclick = () => { if (f.categoryId !== b.dataset.cat) f.subId = null; f.categoryId = b.dataset.cat; state.subAdding = false; state.allCats = false; render(); }; });
+  const ac = $('#allCats'); if (ac) ac.onclick = () => { state.allCats = !state.allCats; render(); };
   $$('[data-sub]').forEach((b) => { b.onclick = () => { f.subId = b.dataset.sub || null; render(); }; });
   const sa = $('#subAdd'); if (sa) sa.onclick = () => { state.subAdding = true; render(); setTimeout(() => $('#subNew') && $('#subNew').focus()); };
   const addSub = () => {
@@ -1426,6 +1452,7 @@ function submitAdd() {
   location.hash = state.returnTo || 'home';
 }
 function openAdd(book = 'personal', categoryId = null, kind = null) {
+  state.allCats = false;
   const rn = currentRoute().name;
   const tabs = ['home', 'history', 'house', 'business', 'subs', 'settings'];
   state.returnTo = tabs.includes(rn) ? rn : (PARENT[rn] || 'home');
@@ -1519,11 +1546,15 @@ function categoriesScreen() {
   const list = catsFor(book, true);
   const dark = isDark();
   const ed = state.editCat;
+  const favs = favCats(book);
   const rows = list.map((c) => {
     const col = catColor(c.color, dark);
+    const isFav = favs.includes(c.id);
+    const star = c.kind === 'income' || c.hidden ? '<span style="width:36px"></span>' : `<button type="button" class="mini show star ${isFav ? 'on' : ''}" data-fav="${c.id}" aria-pressed="${isFav}" aria-label="${isFav ? 'Remove from my 4' : 'Add to my 4'}" title="${isFav ? 'On the Add screen' : 'Show on the Add screen'}">${icon(isFav ? 'starfill' : 'star', 'currentColor', 16)}</button>`;
     return `<div class="cat-edit ${c.hidden ? 'is-hidden' : ''} ${ed && ed.id === c.id ? 'editing' : ''}">
       <span class="tile" style="width:36px;height:36px;border-radius:11px;background:${col.tint}">${catIcon(c.icon, col.ink, 18)}</span>
       <button type="button" class="cat-name" data-editcat="${c.id}">${esc(c.name)}${c.kind === 'income' ? ' <span class="muted">· money in</span>' : ''}${c.hidden ? ' <span class="muted">· hidden</span>' : ''}</button>
+      ${star}
       <button type="button" class="mini show" data-editcat="${c.id}" aria-label="Edit ${esc(c.name)}">${icon('edit', 'currentColor', 15)}</button>
       <button type="button" class="mini show" data-hide="${c.id}" aria-label="${c.hidden ? 'Show category' : 'Hide category'}" title="${c.hidden ? 'Hidden. Click to show' : 'Hide'}">${icon(c.hidden ? 'eyeoff' : 'eye', 'currentColor', 16)}</button>
     </div>`;
@@ -1586,6 +1617,7 @@ function categoriesScreen() {
       ${BOOKS.map(([v, l]) => `<button type="button" data-cbook="${v}" aria-pressed="${book === v}">${l}</button>`).join('')}
     </div>
     ${book !== 'personal' ? `<div class="card book-color"><div class="row"><div class="card-title">${bookLabel(book)} colour on Home charts</div><span class="swatch big" style="background:${catColor(bookColor(book), dark).fg}"></span></div>${swatchRow(bookColor(book), 'bcolor', 'bcustom')}</div>` : ''}
+    <div class="card fav-hint">${icon('starfill', 'currentColor', 16)}<span>Tap the star to choose the <b>4 categories</b> on the Add screen. The rest are under <b>All categories</b>.</span></div>
     <div class="list">${rows}</div>
     <div class="muted" style="padding:0 4px">Tap a category to change its name, colour or icon, or to delete it. Hidden categories disappear from the Add screen but keep their past expenses.</div>
     ${form}`;
@@ -1602,6 +1634,15 @@ function bindCategories() {
   const setBook = (v) => { saveSettings({ bookColors: { ...(state.settings.bookColors || {}), [state.catBook]: v } }); render(); };
   $$('[data-bcolor]').forEach((b) => { b.onclick = () => setBook(b.dataset.bcolor); });
   $$('[data-bcustom]').forEach((inp) => { inp.onchange = () => setBook(inp.value); });
+  $$('[data-fav]').forEach((b) => { b.onclick = () => {
+    const book = state.catBook, id = b.dataset.fav;
+    let favs = favCats(book).slice();
+    if (favs.includes(id)) favs = favs.filter((x) => x !== id);
+    else if (favs.length >= FAV_MAX) { toast('You already have 4. Tap a star to remove one first'); return; }
+    else favs.push(id);
+    if (!favs.length) { toast('Keep at least one'); return; }
+    saveSettings({ favCats: { ...(state.settings.favCats || {}), [book]: favs } }); render();
+  }; });
   $$('[data-hide]').forEach((b) => { b.onclick = () => {
     const c = cat(b.dataset.hide);
     if (!c.hidden && catsFor(c.book).length <= 1) { toast('Keep at least one category visible'); return; }

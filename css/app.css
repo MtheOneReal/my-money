@@ -561,3 +561,14 @@ button.leg-row:hover, .leg-row.on { background: var(--field); }
 .se-row { display: flex; gap: 8px; align-items: center; }
 .se-row .input { flex: 1; min-width: 0; height: 42px; }
 .se-n { font-size: 12px; min-width: 18px; text-align: right; }
+
+/* My 4 categories + All categories */
+.all-cats { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px; border-radius: 12px; border: 1px dashed var(--track); background: transparent; color: var(--text-2); font: 500 13px Inter, 'Khmer App', system-ui, sans-serif; cursor: pointer; justify-content: center; margin-top: -6px; }
+.all-cats.has-sel { border-style: solid; border-color: var(--green-text); background: var(--green-tint); color: var(--green-text); justify-content: flex-start; }
+.ac-sel { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.star.on { color: #F5A623; }
+.fav-hint { flex-direction: row; align-items: center; gap: 10px; padding: 12px 14px; font-size: 13px; color: var(--text-2); }
+.fav-hint svg { color: #F5A623; flex-shrink: 0; }
+/* Save always visible at the bottom of the Add screen */
+.save-bar { position: sticky; bottom: 0; z-index: 6; padding: 10px 0 calc(12px + env(safe-area-inset-bottom)); margin-top: -4px; background: linear-gradient(to bottom, transparent, var(--bg) 14px); }
+.save-bar .btn { width: 100%; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); }
