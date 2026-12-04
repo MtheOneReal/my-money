@@ -676,7 +676,7 @@ function bookBadge(book) {
 function expenseRow(e, showAdded = false) {
   const c = cat(e.categoryId);
   const sn = subName(e);
-  const sub = [!showAdded && e.book !== 'personal' ? bookLabel(e.book) : '', e.note || sn ? esc(c.name) + (e.note && sn ? ' › ' + esc(sn) : '') : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
+  const sub = [!showAdded && !hideBookLabel && e.book !== 'personal' ? bookLabel(e.book) : '', e.note || sn ? esc(c.name) + (e.note && sn ? ' › ' + esc(sn) : '') : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
   return `<button class="exp-row" type="button" data-edit="${e.id}">
     ${catTile(c, 40, 20, 12)}
     <span class="grow"><span class="exp-title">${esc(e.note || sn || c.name)}</span>${sub ? `<span class="exp-sub">${sub}</span>` : ''}${showAdded ? `<span class="exp-added">${bookBadge(e.book)}<span>Added ${addedLabel(e.created)}</span></span>` : ''}</span>
@@ -841,7 +841,7 @@ function deskTable(list, withDate, withActions) {
   const head = `<tr>${withDate ? '<th>Date</th>' : ''}<th>Note</th><th>Category</th>${withActions ? '<th>Book</th><th>Added</th>' : ''}<th class="r">Amount</th>${withActions ? '<th></th>' : ''}</tr>`;
   const row = (e) => {
     const c = cat(e.categoryId);
-    const sub = [!withActions && e.book !== 'personal' ? bookLabel(e.book) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
+    const sub = [!withActions && !hideBookLabel && e.book !== 'personal' ? bookLabel(e.book) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
     return `<tr class="click" data-edit="${e.id}">
       ${withDate ? `<td class="muted">${shortDay(e.date)}</td>` : ''}
       <td class="strong">${esc(e.note || c.name)}${sub ? `<div class="exp-sub">${sub}</div>` : ''}</td>
@@ -1034,10 +1034,11 @@ function houseScreen(desk) {
       <div><h1 class="title" style="margin:0">House</h1><p class="muted" style="margin:4px 0 0">Homeland house</p></div>
       <button class="round-btn green" type="button" id="addHouse" aria-label="Add house expense">${icon('plus', '#0A0A0A', 20)}</button>
     </div>`;
-  if (!desk) return `${head}<div class="seg" role="group" aria-label="Period">${seg}</div>${hero}${yearsCard}${catCard}${actions}`;
+  const tx = txCard(inRange, 'house', rangeLabel, desk);
+  if (!desk) return `${head}<div class="seg" role="group" aria-label="Period">${seg}</div>${hero}${yearsCard}${catCard}${tx}${actions}`;
   return `${head}<div class="seg" role="group" aria-label="Period" style="max-width:420px">${seg}</div>
     <div class="desk-cols">
-      <div class="col-main">${hero}${yearsCard}</div>
+      <div class="col-main">${hero}${tx}${yearsCard}</div>
       <div class="side-col">${catCard}${actions}</div>
     </div>`;
 }
@@ -1133,6 +1134,23 @@ function bindBizChart() {
   $$('.bc-col').forEach((c) => { const i = Number(c.dataset.bm); c.onmouseenter = () => show(i); c.onclick = () => show(i); });
   $$('[data-bspan]').forEach((b) => { b.onclick = () => { state.bizSpan = b.dataset.bspan; render(); }; });
 }
+// Entries of one book (House or Business) for the chosen period, newest first
+let hideBookLabel = false; // true while drawing a House or Business page's own list
+function txCard(list, book, rangeLabel, desk) {
+  hideBookLabel = true;
+  const lim = (state.txLimit || {})[book] || 15;
+  const shown = list.slice(0, lim);
+  const more = list.length - shown.length;
+  let body;
+  if (!list.length) body = `<div class="muted" style="padding:8px 0">No entries ${rangeLabel}.</div>`;
+  else if (desk) body = `<div class="tx-table">${deskTable(shown, true, false)}</div>`;
+  else body = groupByDay(shown).map((g) => `<div class="tx-day"><span>${dayLabel(g.date)}</span><span>${dayTotal(g.items)}</span></div><div class="list">${g.items.map((x) => expenseRow(x)).join('')}</div>`).join('');
+  return `<div class="card tx-card">
+    <div class="row"><div class="card-title">Transactions · ${rangeLabel}</div><span class="muted" style="font-size:13px">${plural(list.length, 'entry', 'entries')}</span></div>
+    ${body}
+    ${more > 0 ? `<button type="button" class="btn btn-plain" data-txmore="${book}">Show ${Math.min(15, more)} more</button>` : ''}
+  </div>`.replace(/^/, () => { hideBookLabel = false; return ''; });
+}
 function businessScreen(desk) {
   const all = state.expenses.filter((e) => e.book === 'business');
   const r = state.bizRange;
@@ -1174,9 +1192,10 @@ function businessScreen(desk) {
       <button class="round-btn green" type="button" id="addBizTop" aria-label="Add business entry">${icon('plus', '#0A0A0A', 20)}</button>
     </div>`;
   const chart = bizChart(all);
-  if (!desk) return `${head}<div class="seg" role="group" aria-label="Period">${seg}</div>${hero}${chart}${actions}${yearsCard}${catCard}`;
+  const tx = txCard(inRange, 'business', rangeLabel, desk);
+  if (!desk) return `${head}<div class="seg" role="group" aria-label="Period">${seg}</div>${hero}${chart}${actions}${tx}${yearsCard}${catCard}`;
   return `${head}<div class="seg" role="group" aria-label="Period" style="max-width:420px">${seg}</div>
-    <div class="desk-cols"><div class="col-main">${hero}${chart}${yearsCard}</div><div class="side-col">${actions}${catCard}</div></div>`;
+    <div class="desk-cols"><div class="col-main">${hero}${chart}${tx}${yearsCard}</div><div class="side-col">${actions}${catCard}</div></div>`;
 }
 
 // =====================================================================
@@ -2050,6 +2069,7 @@ function bindSubBreak() {
   $$('[data-hsub]').forEach((b) => { b.onclick = () => { const h = state.hist; h.sub = h.sub === b.dataset.hsub ? 'all' : b.dataset.hsub; render(); }; });
 }
 function bindEditLinks(tab) {
+  $$('[data-txmore]').forEach((b) => { b.onclick = () => { const k = b.dataset.txmore; state.txLimit = { ...(state.txLimit || {}), [k]: ((state.txLimit || {})[k] || 15) + 15 }; render(); }; });
   $$('[data-edit]').forEach((el) => { el.onclick = (ev) => { if (ev.target.closest('[data-del]')) return; state.returnTo = tab; state.form = null; location.hash = 'edit/' + el.dataset.edit; }; });
   $$('[data-del]').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); removeExpense(b.dataset.del); }; });
 }

@@ -629,3 +629,10 @@ body:has(.cat-edit.dragging) { user-select: none; -webkit-user-select: none; }
 .bc-hover { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--text-2); opacity: 0; transition: left .12s ease, opacity .12s; pointer-events: none; }
 .bc-end { position: absolute; right: 22px; transform: translateY(-140%); font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: var(--card); box-shadow: 0 2px 6px rgba(0,0,0,.08); }
 .bc-end.up { color: var(--green-text); } .bc-end.dn { color: #E0621A; }
+
+/* Transactions on House and Business */
+.tx-card { gap: 10px; }
+.tx-day { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--text-2); padding: 6px 2px 0; }
+.tx-card .list { background: var(--field); }
+.tx-table { margin: 0 -20px; }
+.tx-table .table-wrap { border-radius: 0; }

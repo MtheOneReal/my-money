@@ -199,6 +199,9 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^Transactions · (.+)$/, (m) => `ប្រតិបត្តិការ · ${tr(m[1])}`],
+  [/^No entries (.+)\.$/, (m) => `គ្មានកំណត់ត្រា ${tr(m[1])}។`],
+  [/^Show (\d+) more$/, (m) => `បង្ហាញ ${m[1]} ទៀត`],
   [/^(.+) back of (.+) put in$/, (m) => `ទទួលមកវិញ ${m[1]} ក្នុងចំណោម ${m[2]} ដែលបានដាក់ចូល`],
   [/^· (.+) to go$/, (m) => `· នៅសល់ ${m[1]}`],
   [/^Put in (\$.+)$/, (m) => `ដាក់ចូល ${m[1]}`],
