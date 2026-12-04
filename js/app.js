@@ -1532,8 +1532,8 @@ function subFormScreen() {
     <div class="field"><span>Paid with</span>${seg('spay', f.paidWith, PAY)}</div>
     <div class="toggle-row"><div class="grow"><div class="card-title" style="font-size:14px">Remind me</div><div class="muted">1 day before it renews (when you open the app)</div></div>
       <button type="button" class="switch" id="sRemind" role="switch" aria-checked="${f.remind}" aria-label="Remind me"><span></span></button></div>
-    ${f.id ? `<div class="field"><span>Status</span>${seg('sstatus', f.status, [['active', 'Active'], ['paused', 'Paused'], ['cancelled', 'Cancelled']])}</div>
-      <div class="muted">Paused or cancelled subscriptions stop adding expenses. Past renewals stay in your history.</div>` : ''}
+    <div class="field"><span>Status</span>${seg('sstatus', f.status, [['active', 'Active'], ['paused', 'Paused'], ['cancelled', 'Cancelled']])}</div>
+      <div class="muted">Paused or cancelled subscriptions stop adding expenses. Past renewals stay in your history.</div>
     <div class="error" id="subErr" role="alert"></div>
     <button class="btn" type="button" id="saveSub">${f.id ? 'Save changes' : 'Save subscription'}</button>
   </div>`;
