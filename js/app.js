@@ -245,7 +245,7 @@ function listen() {
       const date = x.date && x.date.toDate ? x.date.toDate() : new Date();
       const created = x.createdAt && x.createdAt.toMillis ? x.createdAt.toMillis() : Date.now();
       return { id: d.id, ...x, date, created };
-    }).sort((a, b) => (b.date - a.date) || (b.created - a.created));
+    }).sort(entrySort);
     state.loaded = true;
     fixAddedDates();
     render();
@@ -339,6 +339,13 @@ function addedStamp(dateYmd, timeFrom = new Date()) {
   const d = parseYmd(dateYmd);
   d.setHours(timeFrom.getHours(), timeFrom.getMinutes(), timeFrom.getSeconds(), 0);
   return Timestamp.fromDate(d);
+}
+// Newest day first; inside a day, the order you dragged (pos), entries without one on top, newest added first
+const dayNum = (d) => d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate();
+function entrySort(a, b) {
+  return (dayNum(b.date) - dayNum(a.date))
+    || ((a.pos ?? -1e15) - (b.pos ?? -1e15))
+    || (b.created - a.created);
 }
 function saveExpense(f) {
   const amount = Number(f.amount);
@@ -709,7 +716,7 @@ function expenseRow(e, showAdded = false) {
   const c = cat(e.categoryId);
   const sn = subName(e);
   const sub = [!showAdded && !hideBookLabel && e.book !== 'personal' ? bookLabel(e.book) : '', e.note || sn ? esc(c.name) + (e.note && sn ? ' › ' + esc(sn) : '') : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
-  return `<button class="exp-row" type="button" data-edit="${e.id}">
+  return `<button class="exp-row" type="button" data-edit="${e.id}"${showAdded ? ` data-day="${ymd(e.date)}"` : ''}>
     ${catTile(c, 40, 20, 12)}
     <span class="grow"><span class="exp-title">${esc(e.note || sn || c.name)}</span>${sub ? `<span class="exp-sub">${sub}</span>` : ''}${showAdded ? `<span class="exp-added">${bookBadge(e.book)}<span>Added ${addedLabel(e.created)}</span></span>` : ''}</span>
     <span class="exp-amt">${amtHTML(e)}</span>
@@ -875,7 +882,7 @@ function deskTable(list, withDate, withActions) {
   const row = (e) => {
     const c = cat(e.categoryId);
     const sub = [!withActions && !hideBookLabel && e.book !== 'personal' ? bookLabel(e.book) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
-    return `<tr class="click" data-edit="${e.id}">
+    return `<tr class="click" data-edit="${e.id}"${withActions ? ` data-day="${ymd(e.date)}"` : ''}>
       ${withDate ? `<td class="muted">${shortDay(e.date)}</td>` : ''}
       <td class="strong">${esc(e.note || c.name)}${sub ? `<div class="exp-sub">${sub}</div>` : ''}</td>
       <td>${catChip(c)}${subName(e) ? `<span class="sub-tag">${esc(subName(e))}</span>` : ''}</td>
@@ -1759,6 +1766,9 @@ function settingsScreen() {
         <a class="list-row" href="#categories" data-catbook="house"><span class="grow">House categories</span><span class="val">${catsFor('house').length}</span>${icon('right', 'currentColor', 16)}</a>
         <a class="list-row" href="#categories" data-catbook="business"><span class="grow">Business categories</span><span class="val">${catsFor('business').length}</span>${icon('right', 'currentColor', 16)}</a>
       </div></div>
+    <div class="section"><div class="section-title">History</div>
+      <div class="list"><div class="list-row"><span class="grow">Hold and drag to reorder entries<span class="muted" style="display:block;font-size:12px;font-weight:400">Press and hold an entry in History, then move it within its day</span></span>
+        <button type="button" class="switch" id="sHistDrag" role="switch" aria-checked="${state.settings.histDrag !== false}" aria-label="Hold and drag to reorder entries"><span></span></button></div></div></div>
     <div class="section"><div class="section-title">Data</div>
       <div class="list">
         <a class="list-row" href="#import" id="setImport"><span class="grow">Import past expenses</span><span class="val">Excel, CSV</span>${icon('right', 'currentColor', 16)}</a>
@@ -1777,6 +1787,7 @@ function settingsScreen() {
       <button class="btn btn-plain" type="button" id="signOut">Sign out</button></div>`;
 }
 function bindSettings() {
+  const hd = $('#sHistDrag'); if (hd) hd.onclick = () => { saveSettings({ histDrag: state.settings.histDrag === false }); render(); };
   $$('[data-theme-choice]').forEach((b) => { b.onclick = () => { setTheme(b.dataset.themeChoice); render(); }; });
   $$('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); location.reload(); }; });
   $('#signOut').onclick = () => { unsubs.forEach((u) => u()); unsubs = []; signOut(auth); };
@@ -1918,7 +1929,7 @@ function bindCatDrag() {
         const min = tops[0] - tops[from], max = tops[rows.length - 1] + hts[rows.length - 1] - (tops[from] + hts[from]);
         const d = Math.max(min, Math.min(max, dy));
         row.style.transform = `translateY(${d}px)`;
-        const mid = tops[from] + hts[from] / 2 + d;
+        const mid = tops[from] + hts[from] / 2 + dy;
         to = from;
         rows.forEach((r, i) => {
           if (r === row) return;
@@ -2152,9 +2163,80 @@ function render() {
 function bindSubBreak() {
   $$('[data-hsub]').forEach((b) => { b.onclick = () => { const h = state.hist; h.sub = h.sub === b.dataset.hsub ? 'all' : b.dataset.hsub; render(); }; });
 }
+// History: press and hold an entry, then drag it up or down within its day
+function saveDayOrder(day, visibleIds) {
+  const full = state.expenses.filter((e) => ymd(e.date) === day).map((e) => e.id);
+  const slots = full.map((id, i) => (visibleIds.includes(id) ? i : -1)).filter((i) => i >= 0);
+  slots.forEach((slot, k) => { full[slot] = visibleIds[k]; });
+  const b = writeBatch(db);
+  full.forEach((id, i) => b.update(doc(userCol('expenses'), id), { pos: i }));
+  b.commit().catch((e) => toast('Not saved: ' + (e.code || e.message)));
+}
+function bindHistDrag() {
+  if (state.settings.histDrag === false) return;
+  $$('[data-day][data-edit]').forEach((row) => {
+    row.onpointerdown = (ev) => {
+      if ((ev.button !== undefined && ev.button !== 0) || ev.target.closest('[data-del]')) return;
+      const day = row.dataset.day;
+      const rows = $$(`[data-day="${day}"][data-edit]`);
+      if (rows.length < 2) return;
+      const sx = ev.clientX, sy = ev.clientY;
+      let timer = 0, lastEv = ev, raf = 0, from, to, tops, hts, startY;
+      const pageY = (e) => e.clientY + window.scrollY;
+      const stopWait = () => { clearTimeout(timer); window.removeEventListener('pointermove', wait); window.removeEventListener('pointerup', stopWait); window.removeEventListener('pointercancel', stopWait); };
+      const wait = (e) => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 8) stopWait(); };
+      const noScroll = (e) => e.preventDefault();
+      const layout = () => {
+        const raw = pageY(lastEv) - startY;
+        const d = Math.max(tops[0] - tops[from], Math.min(tops[rows.length - 1] + hts[rows.length - 1] - tops[from] - hts[from], raw));
+        row.style.transform = `translateY(${d}px)`;
+        const mid = tops[from] + hts[from] / 2 + raw; // the pointer itself decides the slot, so the first and last spots are reachable
+        to = from;
+        rows.forEach((r, i) => {
+          if (r === row) return;
+          const m = tops[i] + hts[i] / 2; let sh = 0;
+          if (i > from && mid > m) { sh = -hts[from]; to = Math.max(to, i); }
+          if (i < from && mid < m) { sh = hts[from]; to = Math.min(to, i); }
+          r.style.transform = sh ? `translateY(${sh}px)` : '';
+        });
+      };
+      const move = (e) => { lastEv = e; if (!raf) raf = requestAnimationFrame(() => { raf = 0; layout(); }); };
+      const drop = () => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', drop); window.removeEventListener('pointercancel', drop);
+        document.removeEventListener('touchmove', noScroll); cancelAnimationFrame(raf);
+        const target = to > from ? tops[to] + hts[to] - hts[from] - tops[from] : tops[to] - tops[from];
+        row.classList.add('snap'); row.style.transform = `translateY(${target}px)`;
+        state.holdDropped = true; setTimeout(() => { state.holdDropped = false; }, 400);
+        setTimeout(() => {
+          rows.forEach((r) => { r.classList.remove('h-shift', 'h-lift', 'snap'); r.style.transform = ''; });
+          state.dragging = false;
+          if (to !== from) {
+            const ids = rows.map((r) => r.dataset.edit); const [m] = ids.splice(from, 1); ids.splice(to, 0, m);
+            if (to > from) rows[to].after(row); else rows[to].before(row);
+            saveDayOrder(day, ids); toast('Order saved');
+          }
+          if (state.renderPending) { state.renderPending = false; render(); }
+        }, 170);
+      };
+      timer = setTimeout(() => {
+        stopWait();
+        state.dragging = true;
+        tops = rows.map((r) => r.getBoundingClientRect().top + window.scrollY); hts = rows.map((r) => r.getBoundingClientRect().height);
+        from = rows.indexOf(row); to = from; startY = pageY(lastEv);
+        row.classList.add('h-lift'); rows.forEach((r) => { if (r !== row) r.classList.add('h-shift'); });
+        if (navigator.vibrate) navigator.vibrate(15);
+        window.addEventListener('pointermove', move); window.addEventListener('pointerup', drop); window.addEventListener('pointercancel', drop);
+        document.addEventListener('touchmove', noScroll, { passive: false });
+      }, 450);
+      window.addEventListener('pointermove', wait); window.addEventListener('pointerup', stopWait); window.addEventListener('pointercancel', stopWait);
+    };
+    row.oncontextmenu = (e) => { if (state.settings.histDrag !== false) e.preventDefault(); };
+  });
+}
 function bindEditLinks(tab) {
+  if (tab === 'history') setTimeout(bindHistDrag);
   $$('[data-txmore]').forEach((b) => { b.onclick = () => { const k = b.dataset.txmore; state.txLimit = { ...(state.txLimit || {}), [k]: ((state.txLimit || {})[k] || 15) + 15 }; render(); }; });
-  $$('[data-edit]').forEach((el) => { el.onclick = (ev) => { if (ev.target.closest('[data-del]')) return; state.returnTo = tab; state.form = null; location.hash = 'edit/' + el.dataset.edit; }; });
+  $$('[data-edit]').forEach((el) => { el.onclick = (ev) => { if (ev.target.closest('[data-del]') || state.holdDropped) return; state.returnTo = tab; state.form = null; location.hash = 'edit/' + el.dataset.edit; }; });
   $$('[data-del]').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); removeExpense(b.dataset.del); }; });
 }
 

@@ -28,6 +28,7 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'Hold and drag to reorder entries': 'ចុចឱ្យជាប់ ហើយអូសដើម្បីប្តូរលំដាប់', 'Press and hold an entry in History, then move it within its day': 'ចុចឱ្យជាប់លើកំណត់ត្រាក្នុងប្រវត្តិ រួចផ្លាស់ទីក្នុងថ្ងៃដដែល',
 
   // Business chart
   'Put in vs got back': 'ដាក់ចូល និងទទួលមកវិញ', 'Paid back': 'បានសងមកវិញ', 'Running total': 'សរុបបូកបន្ត', 'Break-even': 'ចំណុចរួចដើម',
