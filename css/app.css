@@ -636,3 +636,8 @@ body:has(.cat-edit.dragging) { user-select: none; -webkit-user-select: none; }
 .tx-card .list { background: var(--field); }
 .tx-table { margin: 0 -20px; }
 .tx-table .table-wrap { border-radius: 0; }
+
+/* Note suggestions */
+.note-sugs { margin-top: -6px; }
+.note-sugs[hidden] { display: none; }
+.note-sugs .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

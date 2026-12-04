@@ -841,7 +841,7 @@ function deskQuickAdd() {
     </div>
     ${f.categoryId && subsOf(f.categoryId).length ? `<div class="q-row"><select class="select q-grow" id="qSub" aria-label="Sub category"><option value="">No sub category</option>${subsOf(f.categoryId).map((x) => `<option value="${x.id}" ${f.subId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : ''}
     <div class="q-row">
-      <label class="q-grow"><span class="sr">Note</span><input id="qNote" class="input" placeholder="Note (optional)" maxlength="80"></label>
+      <label class="q-grow"><span class="sr">Note</span><input id="qNote" class="input" placeholder="Note (optional)" maxlength="80" autocomplete="off"></label>
       ${inc ? '' : `<select class="select" id="qPay" aria-label="Paid with">${PAY.map(([v, l]) => `<option value="${v}" ${(f.paidWith || state.lastPay || 'cash') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
     </div>
     <div class="error" id="qErr" role="alert"></div>
@@ -854,6 +854,7 @@ function bindQuick() {
   $$('[data-qkind]').forEach((b) => { b.onclick = () => { f.kind = b.dataset.qkind; f.categoryId = null; render(); setTimeout(() => $('#qAmt') && $('#qAmt').focus()); }; });
   $('#qCur').onchange = (e) => { f.currency = e.target.value; $('#qAmt').placeholder = f.currency === 'KHR' ? '0 ៛' : '$ 0.00'; };
   $('#qCat').onchange = (e) => { f.categoryId = e.target.value; f.subId = null; const a = $('#qAmt').value, n = $('#qNote').value; render(); $('#qAmt').value = a; $('#qNote').value = n; };
+  attachNoteSuggest($('#qNote'), null, () => $('#qCat').value, () => {});
   const qs = $('#qSub'); if (qs) qs.onchange = (e) => { f.subId = e.target.value || null; };
   $('#qDate').onchange = (e) => { if (e.target.value) f.date = e.target.value; };
   $('#qDate').onclick = (e) => { try { e.target.showPicker(); } catch (err) {} };
@@ -1515,9 +1516,10 @@ function addScreen() {
     ${catBtns}
     ${subRow}
     <div class="note-row">
-      <label class="note"><span class="sr">Note</span><input id="note" placeholder="Add a note (optional)" value="${esc(f.note)}" maxlength="80"></label>
+      <label class="note"><span class="sr">Note</span><input id="note" placeholder="Add a note (optional)" value="${esc(f.note)}" maxlength="80" autocomplete="off" autocapitalize="sentences"></label>
       <label class="date-chip" title="Change date">${icon('cal', 'currentColor', 16)}<span id="dateLbl">${shortDay(parseYmd(f.date))}</span><input type="date" id="date" value="${f.date}" max="${todayYmd()}" aria-label="Date"></label>
     </div>
+    <div class="chips note-sugs" id="noteSugs" hidden></div>
     <div class="keypad">${keys}</div>
     <div class="error" id="addErr" role="alert"></div>
     <div class="save-bar"><button class="btn" type="button" id="saveBtn">${f.id ? 'Save changes' : inc ? 'Save income' : 'Save expense'}</button></div>
@@ -1591,6 +1593,56 @@ function bindCatHold() {
     btn.oncontextmenu = (e) => e.preventDefault();
   });
 }
+// Note suggestions, like Excel's AutoComplete: past notes, the same category first, then the most used
+function noteCandidates(prefix, catId) {
+  const p = prefix.trim().toLowerCase(); if (!p) return [];
+  const seen = new Map();
+  state.expenses.forEach((e) => {
+    const n = (e.note || '').trim(); if (!n) return;
+    const k = n.toLowerCase(); if (k === p || !(k.startsWith(p) || k.includes(' ' + p))) return; // match from the start of a word
+    const r = seen.get(k) || { text: n, count: 0, same: 0, last: 0, starts: k.startsWith(p) };
+    r.count++; if (e.categoryId === catId) r.same++; r.last = Math.max(r.last, e.date.getTime());
+    seen.set(k, r);
+  });
+  return [...seen.values()].sort((a, b) => (b.starts - a.starts) || (b.same - a.same) || (b.count - a.count) || (b.last - a.last));
+}
+function attachNoteSuggest(input, chipsBox, getCat, onChange) {
+  if (!input) return;
+  let typed = input.value;
+  const chips = () => {
+    if (!chipsBox) return;
+    const list = noteCandidates(typed, getCat()).slice(0, 3);
+    chipsBox.innerHTML = list.map((r) => `<button type="button" class="chip" data-nsug="${esc(r.text)}">${esc(r.text)}</button>`).join('');
+    chipsBox.hidden = !list.length;
+    chipsBox.querySelectorAll('[data-nsug]').forEach((b) => {
+      b.onpointerdown = (ev) => ev.preventDefault(); // keep the keyboard open
+      b.onclick = () => { input.value = b.dataset.nsug; typed = input.value; onChange(input.value); chipsBox.hidden = true; input.focus(); input.setSelectionRange(input.value.length, input.value.length); };
+    });
+  };
+  input.addEventListener('input', (ev) => {
+    typed = input.value;
+    if (!ev.isComposing && ev.inputType && ev.inputType.startsWith('insert') && input.selectionStart === input.value.length) {
+      const best = noteCandidates(typed, getCat()).find((r) => r.starts);
+      if (best) {
+        input.value = typed + best.text.slice(typed.length);   // rest of the word, selected, like Excel
+        input.setSelectionRange(typed.length, input.value.length);
+      }
+    }
+    onChange(input.value);
+    chips();
+  });
+  input.addEventListener('keydown', (ev) => {
+    const hasTail = input.selectionStart < input.selectionEnd && input.selectionEnd === input.value.length;
+    if (hasTail && (ev.key === 'Tab' || ev.key === 'ArrowRight' || ev.key === 'Enter')) {
+      if (ev.key !== 'Enter') ev.preventDefault();
+      input.setSelectionRange(input.value.length, input.value.length);
+      typed = input.value; onChange(input.value); if (chipsBox) chipsBox.hidden = true;
+    } else if (hasTail && ev.key === 'Escape') {
+      ev.preventDefault(); input.value = typed; onChange(typed);
+    }
+  });
+  input.addEventListener('blur', () => { if (chipsBox) setTimeout(() => { chipsBox.hidden = true; }, 150); });
+}
 function bindAdd() {
   const f = state.form;
   const updAmt = () => { const t = fmtAmountStr(f.amountStr, f.currency); $('#amt').textContent = t; $('#amt').style.fontSize = amtSize(t) + 'px'; };
@@ -1628,7 +1680,7 @@ function bindAdd() {
   const ok = $('#subNewOk'); if (ok) ok.onclick = addSub;
   const sn = $('#subNew'); if (sn) sn.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); addSub(); } else if (ev.key === 'Escape') { state.subAdding = false; render(); } };
   $$('[data-pay]').forEach((b) => { b.onclick = () => { f.paidWith = b.dataset.pay; render(); }; });
-  $('#note').oninput = (e) => { f.note = e.target.value; };
+  attachNoteSuggest($('#note'), $('#noteSugs'), () => f.categoryId, (v) => { f.note = v; });
   $('#date').onchange = (e) => { if (e.target.value) { f.date = e.target.value; $('#dateLbl').textContent = shortDay(parseYmd(f.date)); } };
   // Open the calendar on click/tap everywhere (desktop browsers otherwise only open it from a tiny icon)
   $('#date').onclick = (e) => { try { e.target.showPicker(); } catch (err) {} };
