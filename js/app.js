@@ -954,6 +954,8 @@ function cashflowCard(list, y, m) {
   INCOME_SRC.forEach(([k, l, c, f]) => { const mine = rest.filter(f); rest = rest.filter((e) => !f(e)); const v = mine.reduce((t, e) => t + (e.amountUSD || 0), 0); if (v) src.push({ k, l, c, v }); });
   const reg = regularFor(y, m, list);
   const everyday = list.filter((e) => e.type !== 'income' && e.book !== 'business' && !e.subscriptionId).reduce((t, e) => t + (e.amountUSD || 0), 0);
+  const everyHouse = list.filter((e) => e.type !== 'income' && e.book === 'house' && !e.subscriptionId).reduce((t, e) => t + (e.amountUSD || 0), 0);
+  const everyPersonal = everyday - everyHouse;
   const bizOut = list.filter((e) => e.type !== 'income' && e.book === 'business').reduce((t, e) => t + (e.amountUSD || 0), 0);
   const free = inc - reg.total;
   const leftToSpend = free - everyday;
@@ -971,7 +973,7 @@ function cashflowCard(list, y, m) {
     <div class="ff-free">
       <div class="ff-line"><span>Free to spend</span><b>${free < 0 ? '−' : ''}${usd(Math.abs(free))}</b></div>
       <div class="ff-bar ${leftToSpend < 0 ? 'over' : usedPct >= 80 ? 'near' : ''}"><span style="width:${usedPct}%"></span></div>
-      <div class="ff-line small"><span class="muted">Everyday spending ${usd(everyday)}</span><span class="muted">${Math.round(free > 0 ? everyday / free * 100 : 0)}%</span></div>
+      <div class="ff-line small"><span class="muted">Spent: Personal ${usd(everyPersonal)}${everyHouse ? ` · House ${usd(everyHouse)}` : ''}</span><span class="muted">${Math.round(free > 0 ? everyday / free * 100 : 0)}%</span></div>
     </div>
     <div class="cash-left ${leftToSpend >= 0 ? 'pos' : 'neg'}"><span>${leftToSpend >= 0 ? (cur ? 'Left to spend' : 'Left over') : 'Over by'}</span><b>${leftToSpend >= 0 ? '' : '−'}${usd(Math.abs(leftToSpend))}</b></div>
     ${bizOut ? `<div class="muted" style="font-size:12px">Business money put in (${usd(bizOut)}) is not counted here.</div>` : ''}

@@ -226,6 +226,7 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^Spent: Personal (\$[\d,.]+)( · House (\$[\d,.]+))?$/, (m) => `បានចាយ៖ ផ្ទាល់ខ្លួន ${m[1]}${m[3] ? ` · ផ្ទះ ${m[3]}` : ''}`],
   [/^Due (.+) · late · usually (.+)$/, (m) => `ត្រូវបង់ ${tr(m[1])} · យឺត · ធម្មតា ${m[2]}`],
   [/^Due today · usually (.+)$/, (m) => `ត្រូវបង់ថ្ងៃនេះ · ធម្មតា ${m[1]}`],
   [/^Due (.+) · usually (.+)$/, (m) => `ត្រូវបង់ ${tr(m[1])} · ធម្មតា ${m[2]}`],
