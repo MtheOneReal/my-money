@@ -273,6 +273,8 @@ const catsFor = (book, includeHidden = false) => state.cats.filter((c) => c.book
 const cat = (id) => state.catById[id] || { name: 'Other', color: 'gray', icon: 'other' };
 const inMonth = (book, y, m) => state.expenses.filter((e) => e.book === book && inPeriod(e, y, m));
 const sum = (list) => list.reduce((s, e) => s + (e.type === 'income' ? 0 : (Number(e.amountUSD) || 0)), 0);
+// Personal money in: business profit stays in the business, so it is never counted here
+const receivedPersonal = (list) => list.reduce((s, e) => s + (e.type === 'income' && e.book !== 'business' ? (Number(e.amountUSD) || 0) : 0), 0);
 const received = (list) => list.reduce((s, e) => s + (e.type === 'income' ? (Number(e.amountUSD) || 0) : 0), 0);
 const isIncomeCat = (id) => cat(id).kind === 'income';
 // Sub categories live on their category (subs: [{id, name}]); an entry may carry subId.
@@ -941,21 +943,17 @@ function regularFor(y, m, list) {
 const INCOME_SRC = [
   ['salary', 'Salary', '#3CCB5A', (e) => e.categoryId === 'p-salary'],
   ['bonus', 'Bonus', '#1FC7A5', (e) => e.categoryId === 'p-bonus'],
-  ['biz', 'Business', '#29B6F6', (e) => e.book === 'business'],
   ['other', 'Other', '#9AA0A6', () => true]
 ];
 function cashflowCard(list, y, m) {
-  const inc = received(list), out = sum(list);
-  const everIncome = state.expenses.some((e) => e.type === 'income');
+  const inc = receivedPersonal(list), out = sum(list);
+  const everIncome = state.expenses.some((e) => e.type === 'income' && e.book !== 'business');
   if (!inc && !everIncome) return `<div class="card cash-cta"><div class="grow"><div class="card-title">Add your income</div><div class="muted">See money in, money out and what's left each month.</div></div><button class="btn small-btn inline" type="button" id="addIncome">${icon('plus', '#0A0A0A', 16)}Add income</button></div>`;
   // money in by source
-  const left0 = list.filter((e) => e.type === 'income');
-  const bizIn = left0.filter((e) => e.book === 'business').reduce((t, e) => t + (e.amountUSD || 0), 0);
-  const bizBack = list.filter((e) => e.type !== 'income' && e.book === 'business').reduce((t, e) => t + (e.amountUSD || 0), 0);
-  // business counts only what you keep after putting money back that month (never below 0)
-  const bizKept = Math.max(0, bizIn - bizBack);
+  // personal money only: business money in and out stays on the Business page
+  const left0 = list.filter((e) => e.type === 'income' && e.book !== 'business');
   const src = []; let rest = left0;
-  INCOME_SRC.forEach(([k, l, c, f]) => { const mine = rest.filter(f); rest = rest.filter((e) => !f(e)); let v = mine.reduce((t, e) => t + (e.amountUSD || 0), 0); if (k === 'biz') v = bizKept; if (v) src.push({ k, l, c, v }); });
+  INCOME_SRC.forEach(([k, l, c, f]) => { const mine = rest.filter(f); rest = rest.filter((e) => !f(e)); const v = mine.reduce((t, e) => t + (e.amountUSD || 0), 0); if (v) src.push({ k, l, c, v }); });
   const incKept = src.reduce((t, x) => t + x.v, 0);
   const reg = regularFor(y, m, list);
   const everyday = list.filter((e) => e.type !== 'income' && e.book !== 'business' && !e.subscriptionId).reduce((t, e) => t + (e.amountUSD || 0), 0);
@@ -969,7 +967,6 @@ function cashflowCard(list, y, m) {
     <div class="row"><div class="card-title">Money in & out</div><button class="link-btn" type="button" id="addIncome" style="padding:0">+ Add income</button></div>
     <div class="ff-block">
       <div class="ff-line"><span>${icon('down', 'currentColor', 15)}Money in</span><b class="amt-in">${usd(incKept)}</b></div>
-      ${bizIn ? `<div class="ff-sub muted" style="margin-top:-4px;padding-left:0">Business: ${usd(bizIn)} got back · ${usd(Math.min(bizIn, bizBack))} put back${bizKept ? ` · ${usd(bizKept)} kept` : ''}</div>` : ''}
       ${incKept ? `<div class="src-bar">${src.map((x) => `<span style="flex:${x.v};background:${x.c}" title="${x.l}"></span>`).join('')}</div>
       <div class="src-key">${src.map((x) => `<span><i style="background:${x.c}"></i>${x.l} ${usd(x.v)}</span>`).join('')}</div>` : '<div class="muted" style="font-size:12px">No money in recorded for this month yet.</div>'}
     </div>
@@ -981,12 +978,12 @@ function cashflowCard(list, y, m) {
       <div class="ff-line small"><span class="muted">Spent: Personal ${usd(everyPersonal)}${everyHouse ? ` · House ${usd(everyHouse)}` : ''}</span><span class="muted">${Math.round(free > 0 ? everyday / free * 100 : 0)}%</span></div>
     </div>
     <div class="cash-left ${leftToSpend >= 0 ? 'pos' : 'neg'}"><span>${leftToSpend >= 0 ? (cur ? 'Left to spend' : 'Left over') : 'Over by'}</span><b>${leftToSpend >= 0 ? '' : '−'}${usd(Math.abs(leftToSpend))}</b></div>
-    ${bizBack > bizIn ? `<div class="muted" style="font-size:12px">Extra business money put in (${usd(bizBack - bizIn)}) is not counted here.</div>` : ''}
+    <div class="muted" style="font-size:12px">Personal money only. Business money in and out is on the Business page.</div>
   </div>`;
 }
 function trendCard(y, m) {
   const months = [];
-  for (let i = 5; i >= 0; i--) { const d = new Date(y, m - i, 1); const l = allInMonth(d.getFullYear(), d.getMonth()); months.push({ y: d.getFullYear(), m: d.getMonth(), out: sum(l), inc: received(l) }); }
+  for (let i = 5; i >= 0; i--) { const d = new Date(y, m - i, 1); const l = allInMonth(d.getFullYear(), d.getMonth()); months.push({ y: d.getFullYear(), m: d.getMonth(), out: sum(l), inc: receivedPersonal(l) }); }
   if (!months.some((x) => x.out || x.inc)) return '';
   const max = Math.max(...months.map((x) => Math.max(x.out, x.inc))) || 1;
   const hasInc = months.some((x) => x.inc);

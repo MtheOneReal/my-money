@@ -28,6 +28,7 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'Personal money only. Business money in and out is on the Business page.': 'សម្រាប់លុយផ្ទាល់ខ្លួនប៉ុណ្ណោះ។ លុយចូល និងចេញរបស់អាជីវកម្មនៅទំព័រអាជីវកម្ម។',
   'All regular payments': 'ការបង់ប្រាក់ទៀងទាត់ទាំងអស់', 'Sorted by next date': 'តម្រៀបតាមថ្ងៃបន្ទាប់', 'Updated': 'បានកែ',
 
   // Pay month, regular payments, free to spend
