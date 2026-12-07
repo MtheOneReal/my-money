@@ -236,6 +236,10 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^If every month is like your best \((\$[\d,]+)\)$/, (m) => `បើរៀងរាល់ខែដូចខែល្អបំផុត (${m[1]})`],
+  [/^If every month is like your lowest \((\$[\d,]+)\)$/, (m) => `បើរៀងរាល់ខែដូចខែទាបបំផុត (${m[1]})`],
+  [/^Early estimate$/, () => 'ការប៉ាន់ស្មានដំបូង'],
+  [/^: based on only (.+) of profit share\. It gets more reliable each month\. More profit share brings it closer; more of your money put in pushes it further\.$/, (m) => `៖ ផ្អែកលើប្រាក់ចំណេញតែ ${tr(m[1])} ប៉ុណ្ណោះ។ វានឹងកាន់តែត្រឹមត្រូវរៀងរាល់ខែ។`],
   [/^From business cash \((\$[\d,.]+) available\)\.$/, (m) => `ពីសាច់ប្រាក់អាជីវកម្ម (មាន ${m[1]})។`],
   [/^Today · (\d+)% back$/, (m) => `ថ្ងៃនេះ · បានមកវិញ ${m[1]}%`],
   [/^Based on the last (.+)\. More profit share brings this closer; more money put in pushes it further\.$/, (m) => `ផ្អែកលើ ${tr(m[1])} ចុងក្រោយ។ ប្រាក់ចំណេញច្រើនធ្វើឱ្យឆាប់ ការដាក់លុយបន្ថែមធ្វើឱ្យយូរ។`],

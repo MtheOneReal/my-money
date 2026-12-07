@@ -1468,17 +1468,26 @@ function paybackCard(all) {
   if (remaining <= 0) body = `<div class="pf-big amt-in">Fully paid back</div><div class="muted">You've got back everything you put in.</div>`;
   else if (!incomes.length) body = `<div class="muted">The forecast appears after your first profit share.</div>`;
   else {
+    // finished months only: the profit share for this month usually comes at its end
     const first = incomes.reduce((a, e) => (e.date < a ? e.date : a), incomes[0].date);
-    const elapsed = (now.getFullYear() - first.getFullYear()) * 12 + now.getMonth() - first.getMonth() + 1;
+    const paidThisMonth = incomes.some((e) => sameMonth(e.date, now.getFullYear(), now.getMonth()));
+    const lastM = paidThisMonth ? new Date(now.getFullYear(), now.getMonth(), 1) : new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const elapsed = (lastM.getFullYear() - first.getFullYear()) * 12 + lastM.getMonth() - first.getMonth() + 1;
     const win = Math.min(6, Math.max(1, elapsed));
-    const since = new Date(now.getFullYear(), now.getMonth() - win + 1, 1);
-    const avg = incomes.filter((e) => e.date >= since).reduce((t, e) => t + (e.amountUSD || 0), 0) / win;
+    const since = new Date(lastM.getFullYear(), lastM.getMonth() - win + 1, 1);
+    const until = new Date(lastM.getFullYear(), lastM.getMonth() + 1, 1);
+    const monthsVals = [];
+    for (let i = 0; i < win; i++) { const d = new Date(since.getFullYear(), since.getMonth() + i, 1); monthsVals.push(incomes.filter((e) => sameMonth(e.date, d.getFullYear(), d.getMonth())).reduce((t, e) => t + (e.amountUSD || 0), 0)); }
+    const avg = monthsVals.reduce((t, v) => t + v, 0) / win;
+    const lo = Math.min(...monthsVals), hi = Math.max(...monthsVals);
+    const span = (perMonth) => { if (!perMonth) return null; const mm = Math.ceil(remaining / perMonth); const y2 = Math.floor(mm / 12), m2 = mm % 12; return { mm, txt: `${y2 ? plural(y2, 'year', 'years') : ''}${y2 && m2 ? ' ' : ''}${m2 ? plural(m2, 'month', 'months') : ''}` || '1 month' }; };
     if (!avg) body = `<div class="muted">No profit share in the last ${win} months, so there's no forecast yet.</div>`;
     else {
-      const months = Math.ceil(remaining / avg), yrs = Math.floor(months / 12), mos = months % 12;
-      const when = new Date(now.getFullYear(), now.getMonth() + months, 1);
+      const mid = span(avg), fast = span(hi), slow = span(lo);
+      const when = new Date(now.getFullYear(), now.getMonth() + mid.mm, 1);
       const pct = Math.min(100, got / putIn * 100);
-      body = `<div class="pf-big">${yrs ? plural(yrs, 'year', 'years') : ''}${yrs && mos ? ' ' : ''}${mos ? plural(mos, 'month', 'months') : ''}</div>
+      const early = win < 6;
+      body = `<div class="pf-big">${mid.txt}</div>
         <div class="muted">until you get your money back · around <b>${monthLabel(when.getFullYear(), when.getMonth())}</b></div>
         <div class="pf-track"><span style="width:${Math.max(pct, 1.5)}%"></span><i class="pf-now" style="left:${Math.max(pct, 1.5)}%"></i></div>
         <div class="pf-ends muted"><span>Today · ${Math.round(pct)}% back</span><span>${monthLabel(when.getFullYear(), when.getMonth())} · 100%</span></div>
@@ -1486,7 +1495,11 @@ function paybackCard(all) {
           <div><span class="muted">Average profit share</span><b>${usd(avg)}<span class="muted"> /month</span></b></div>
           <div><span class="muted">Still to get back</span><b>${usd(remaining)}</b></div>
         </div>
-        <div class="muted" style="font-size:12px">Based on the last ${plural(win, 'month', 'months')}. More profit share brings this closer; more money put in pushes it further.</div>`;
+        ${hi !== lo ? `<div class="pf-range">
+          <div><span class="dot-g"></span><span class="grow">If every month is like your best (${usd0(hi)})</span><b>${fast.txt}</b></div>
+          ${lo > 0 ? `<div><span class="dot-o"></span><span class="grow">If every month is like your lowest (${usd0(lo)})</span><b>${slow.txt}</b></div>` : ''}
+        </div>` : ''}
+        <div class="muted" style="font-size:12px">${early ? `<b>Early estimate</b>: based on only ${plural(win, 'month', 'months')} of profit share. It gets more reliable each month.` : 'Based on the last 6 months.'} More profit share brings it closer; more of your money put in pushes it further.</div>`;
     }
   }
   return `<div class="card payback-card"><div class="card-title">${icon('pace', 'currentColor', 18)}Payback forecast</div>${body}</div>`;

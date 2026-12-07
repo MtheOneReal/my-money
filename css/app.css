@@ -785,3 +785,6 @@ tr.h-lift > td:last-child { border-radius: 0 12px 12px 0; }
 .bcash-rows { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .bcash-rows > div { display: flex; align-items: center; gap: 8px; }
 .dot-p { width: 9px; height: 9px; border-radius: 3px; display: inline-block; background: #2563EB; }
+.pf-range { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.pf-range > div { display: flex; align-items: center; gap: 8px; }
+.pf-range b { font-size: 13px; white-space: nowrap; }
