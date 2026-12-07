@@ -950,22 +950,27 @@ function cashflowCard(list, y, m) {
   if (!inc && !everIncome) return `<div class="card cash-cta"><div class="grow"><div class="card-title">Add your income</div><div class="muted">See money in, money out and what's left each month.</div></div><button class="btn small-btn inline" type="button" id="addIncome">${icon('plus', '#0A0A0A', 16)}Add income</button></div>`;
   // money in by source
   const left0 = list.filter((e) => e.type === 'income');
+  const bizIn = left0.filter((e) => e.book === 'business').reduce((t, e) => t + (e.amountUSD || 0), 0);
+  const bizBack = list.filter((e) => e.type !== 'income' && e.book === 'business').reduce((t, e) => t + (e.amountUSD || 0), 0);
+  // business counts only what you keep after putting money back that month (never below 0)
+  const bizKept = Math.max(0, bizIn - bizBack);
   const src = []; let rest = left0;
-  INCOME_SRC.forEach(([k, l, c, f]) => { const mine = rest.filter(f); rest = rest.filter((e) => !f(e)); const v = mine.reduce((t, e) => t + (e.amountUSD || 0), 0); if (v) src.push({ k, l, c, v }); });
+  INCOME_SRC.forEach(([k, l, c, f]) => { const mine = rest.filter(f); rest = rest.filter((e) => !f(e)); let v = mine.reduce((t, e) => t + (e.amountUSD || 0), 0); if (k === 'biz') v = bizKept; if (v) src.push({ k, l, c, v }); });
+  const incKept = src.reduce((t, x) => t + x.v, 0);
   const reg = regularFor(y, m, list);
   const everyday = list.filter((e) => e.type !== 'income' && e.book !== 'business' && !e.subscriptionId).reduce((t, e) => t + (e.amountUSD || 0), 0);
   const everyHouse = list.filter((e) => e.type !== 'income' && e.book === 'house' && !e.subscriptionId).reduce((t, e) => t + (e.amountUSD || 0), 0);
   const everyPersonal = everyday - everyHouse;
-  const bizOut = list.filter((e) => e.type !== 'income' && e.book === 'business').reduce((t, e) => t + (e.amountUSD || 0), 0);
-  const free = inc - reg.total;
+  const free = incKept - reg.total;
   const leftToSpend = free - everyday;
   const usedPct = free > 0 ? Math.min(100, everyday / free * 100) : 100;
   const cur = isThisMonth(y, m);
   return `<div class="card cash">
     <div class="row"><div class="card-title">Money in & out</div><button class="link-btn" type="button" id="addIncome" style="padding:0">+ Add income</button></div>
     <div class="ff-block">
-      <div class="ff-line"><span>${icon('down', 'currentColor', 15)}Money in</span><b class="amt-in">${usd(inc)}</b></div>
-      ${inc ? `<div class="src-bar">${src.map((x) => `<span style="flex:${x.v};background:${x.c}" title="${x.l}"></span>`).join('')}</div>
+      <div class="ff-line"><span>${icon('down', 'currentColor', 15)}Money in</span><b class="amt-in">${usd(incKept)}</b></div>
+      ${bizIn ? `<div class="ff-sub muted" style="margin-top:-4px;padding-left:0">Business: ${usd(bizIn)} got back · ${usd(Math.min(bizIn, bizBack))} put back${bizKept ? ` · ${usd(bizKept)} kept` : ''}</div>` : ''}
+      ${incKept ? `<div class="src-bar">${src.map((x) => `<span style="flex:${x.v};background:${x.c}" title="${x.l}"></span>`).join('')}</div>
       <div class="src-key">${src.map((x) => `<span><i style="background:${x.c}"></i>${x.l} ${usd(x.v)}</span>`).join('')}</div>` : '<div class="muted" style="font-size:12px">No money in recorded for this month yet.</div>'}
     </div>
     <div class="ff-line minus"><span>${icon('subs', 'currentColor', 15)}Regular payments</span><b>− ${usd(reg.total)}</b></div>
@@ -976,7 +981,7 @@ function cashflowCard(list, y, m) {
       <div class="ff-line small"><span class="muted">Spent: Personal ${usd(everyPersonal)}${everyHouse ? ` · House ${usd(everyHouse)}` : ''}</span><span class="muted">${Math.round(free > 0 ? everyday / free * 100 : 0)}%</span></div>
     </div>
     <div class="cash-left ${leftToSpend >= 0 ? 'pos' : 'neg'}"><span>${leftToSpend >= 0 ? (cur ? 'Left to spend' : 'Left over') : 'Over by'}</span><b>${leftToSpend >= 0 ? '' : '−'}${usd(Math.abs(leftToSpend))}</b></div>
-    ${bizOut ? `<div class="muted" style="font-size:12px">Business money put in (${usd(bizOut)}) is not counted here.</div>` : ''}
+    ${bizBack > bizIn ? `<div class="muted" style="font-size:12px">Extra business money put in (${usd(bizBack - bizIn)}) is not counted here.</div>` : ''}
   </div>`;
 }
 function trendCard(y, m) {

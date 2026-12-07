@@ -226,6 +226,8 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^Business: (\$[\d,.]+) got back · (\$[\d,.]+) put back( · (\$[\d,.]+) kept)?$/, (m) => `អាជីវកម្ម៖ ទទួលមកវិញ ${m[1]} · ដាក់ចូលវិញ ${m[2]}${m[4] ? ` · រក្សាទុក ${m[4]}` : ''}`],
+  [/^Extra business money put in \((\$[\d,.]+)\) is not counted here\.$/, (m) => `ប្រាក់ដាក់ចូលអាជីវកម្មបន្ថែម (${m[1]}) មិនរាប់នៅទីនេះទេ។`],
   [/^Spent: Personal (\$[\d,.]+)( · House (\$[\d,.]+))?$/, (m) => `បានចាយ៖ ផ្ទាល់ខ្លួន ${m[1]}${m[3] ? ` · ផ្ទះ ${m[3]}` : ''}`],
   [/^Due (.+) · late · usually (.+)$/, (m) => `ត្រូវបង់ ${tr(m[1])} · យឺត · ធម្មតា ${m[2]}`],
   [/^Due today · usually (.+)$/, (m) => `ត្រូវបង់ថ្ងៃនេះ · ធម្មតា ${m[1]}`],
