@@ -274,6 +274,15 @@ const cat = (id) => state.catById[id] || { name: 'Other', color: 'gray', icon: '
 const inMonth = (book, y, m) => state.expenses.filter((e) => e.book === book && inPeriod(e, y, m));
 const sum = (list) => list.reduce((s, e) => s + (e.type === 'income' ? 0 : (Number(e.amountUSD) || 0)), 0);
 // Personal money in: business profit stays in the business, so it is never counted here
+// Business spending is paid from Personal money (default, e.g. your own capital) or from Business money (profit kept in the business)
+const paidFrom = (e) => (e.from === 'business' ? 'business' : 'personal');
+const isBizSpend = (e) => e.book === 'business' && e.type !== 'income';
+// Business cash: profit received minus what was paid from business money
+function bizCash() {
+  const biz = state.expenses.filter((e) => e.book === 'business');
+  return received(biz) - biz.filter((e) => isBizSpend(e) && paidFrom(e) === 'business').reduce((t, e) => t + (e.amountUSD || 0), 0);
+}
+const FROM = [['personal', 'Personal money'], ['business', 'Business money']];
 const receivedPersonal = (list) => list.reduce((s, e) => s + (e.type === 'income' && e.book !== 'business' ? (Number(e.amountUSD) || 0) : 0), 0);
 const received = (list) => list.reduce((s, e) => s + (e.type === 'income' ? (Number(e.amountUSD) || 0) : 0), 0);
 const isIncomeCat = (id) => cat(id).kind === 'income';
@@ -447,7 +456,8 @@ function saveExpense(f) {
   const data = {
     book: f.book, date: Timestamp.fromDate(parseYmd(f.date)), amount, currency: f.currency,
     rateUsed: rate(), amountUSD: toUSD(amount, f.currency), forPeriod: f.forPeriod || null, categoryId: f.categoryId, subId: (f.subId && subsOf(f.categoryId).some((x) => x.id === f.subId)) ? f.subId : null, note: (f.note || '').trim(),
-    type: isIncomeCat(f.categoryId) ? 'income' : 'expense', paidWith: f.paidWith || 'cash', updatedAt: serverTimestamp()
+    type: isIncomeCat(f.categoryId) ? 'income' : 'expense', paidWith: f.paidWith || 'cash', updatedAt: serverTimestamp(),
+    from: f.book === 'business' && !isIncomeCat(f.categoryId) ? (f.from || 'personal') : null
   };
   if (!isIncomeCat(f.categoryId)) state.lastCat[f.book] = f.categoryId;
   state.lastPay = f.paidWith || 'cash';
@@ -497,9 +507,9 @@ const firstOfKind = (book, kind) => {
 function newForm(book = 'personal', id = null, kind = 'expense') {
   if (id) {
     const e = state.expenses.find((x) => x.id === id);
-    if (e) return { id, kind: kindOf(e.categoryId), book: e.book, amountStr: e.currency === 'KHR' ? String(Math.round(e.amount)) : Number(e.amount).toFixed(2).replace(/\.00$/, ''), currency: e.currency || 'USD', categoryId: e.categoryId, subId: e.subId || null, forPeriod: e.forPeriod || null, note: e.note || '', date: ymd(e.date), paidWith: e.paidWith || 'cash' };
+    if (e) return { id, kind: kindOf(e.categoryId), book: e.book, amountStr: e.currency === 'KHR' ? String(Math.round(e.amount)) : Number(e.amount).toFixed(2).replace(/\.00$/, ''), currency: e.currency || 'USD', categoryId: e.categoryId, subId: e.subId || null, forPeriod: e.forPeriod || null, note: e.note || '', date: ymd(e.date), paidWith: e.paidWith || 'cash', from: e.from || 'personal' };
   }
-  return { id: null, kind, book, amountStr: '', categoryId: firstOfKind(book, kind), currency: 'USD', note: '', date: todayYmd(), paidWith: state.lastPay || 'cash' };
+  return { id: null, kind, book, amountStr: '', categoryId: firstOfKind(book, kind), currency: 'USD', note: '', date: todayYmd(), paidWith: state.lastPay || 'cash', from: bizCash() > 0 ? 'business' : 'personal' };
 }
 
 // =====================================================================
@@ -828,7 +838,7 @@ function bookBadge(book) {
 function expenseRow(e, showAdded = false) {
   const c = cat(e.categoryId);
   const sn = subName(e);
-  const sub = [!showAdded && !hideBookLabel && e.book !== 'personal' ? bookLabel(e.book) : '', e.note || sn ? esc(c.name) + (e.note && sn ? ' › ' + esc(sn) : '') : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
+  const sub = [!showAdded && !hideBookLabel && e.book !== 'personal' ? bookLabel(e.book) : '', isBizSpend(e) ? (paidFrom(e) === 'business' ? 'business money' : 'personal money') : '', e.note || sn ? esc(c.name) + (e.note && sn ? ' › ' + esc(sn) : '') : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
   return `<button class="exp-row" type="button" data-edit="${e.id}"${showAdded ? ` data-day="${ymd(e.date)}"` : ''}>
     ${catTile(c, 40, 20, 12)}
     <span class="grow"><span class="exp-title">${esc(e.note || sn || c.name)}</span>${sub ? `<span class="exp-sub">${sub}</span>` : ''}${showAdded ? `<span class="exp-added">${bookBadge(e.book)}<span>Added ${addedLabel(e.created)}</span></span>` : ''}</span>
@@ -959,9 +969,10 @@ function cashflowCard(list, y, m) {
   const everyday = list.filter((e) => e.type !== 'income' && e.book !== 'business' && !e.subscriptionId).reduce((t, e) => t + (e.amountUSD || 0), 0);
   const everyHouse = list.filter((e) => e.type !== 'income' && e.book === 'house' && !e.subscriptionId).reduce((t, e) => t + (e.amountUSD || 0), 0);
   const everyPersonal = everyday - everyHouse;
+  const toBiz = list.filter((e) => isBizSpend(e) && paidFrom(e) === 'personal').reduce((t, e) => t + (e.amountUSD || 0), 0);
   const free = incKept - reg.total;
-  const leftToSpend = free - everyday;
-  const usedPct = free > 0 ? Math.min(100, everyday / free * 100) : 100;
+  const leftToSpend = free - everyday - toBiz;
+  const usedPct = free > 0 ? Math.min(100, (everyday + toBiz) / free * 100) : 100;
   const cur = isThisMonth(y, m);
   return `<div class="card cash">
     <div class="row"><div class="card-title">Money in & out</div><button class="link-btn" type="button" id="addIncome" style="padding:0">+ Add income</button></div>
@@ -975,10 +986,11 @@ function cashflowCard(list, y, m) {
     <div class="ff-free">
       <div class="ff-line"><span>Free to spend</span><b>${free < 0 ? '−' : ''}${usd(Math.abs(free))}</b></div>
       <div class="ff-bar ${leftToSpend < 0 ? 'over' : usedPct >= 80 ? 'near' : ''}"><span style="width:${usedPct}%"></span></div>
-      <div class="ff-line small"><span class="muted">Spent: Personal ${usd(everyPersonal)}${everyHouse ? ` · House ${usd(everyHouse)}` : ''}</span><span class="muted">${Math.round(free > 0 ? everyday / free * 100 : 0)}%</span></div>
+      <div class="ff-line small"><span class="muted">Spent: Personal ${usd(everyPersonal)}${everyHouse ? ` · House ${usd(everyHouse)}` : ''}</span><span class="muted">${Math.round(free > 0 ? (everyday + toBiz) / free * 100 : 0)}%</span></div>
+      ${toBiz ? `<a class="ff-line small to-biz" href="#business"><span>${icon('coins', 'currentColor', 14)}To business (your money)</span><b>− ${usd(toBiz)}</b></a>` : ''}
     </div>
     <div class="cash-left ${leftToSpend >= 0 ? 'pos' : 'neg'}"><span>${leftToSpend >= 0 ? (cur ? 'Left to spend' : 'Left over') : 'Over by'}</span><b>${leftToSpend >= 0 ? '' : '−'}${usd(Math.abs(leftToSpend))}</b></div>
-    <div class="muted" style="font-size:12px">Personal money only. Business money in and out is on the Business page.</div>
+    <div class="muted" style="font-size:12px">Personal money only. Profit share stays in the business; only your own money put into the business is counted here.</div>
   </div>`;
 }
 function trendCard(y, m) {
@@ -1081,6 +1093,7 @@ function deskQuickAdd() {
       </div>
     </div>
     ${inc ? '' : `<div class="pay-row"><span class="pay-lbl">Paid with</span><div class="seg small" role="group" aria-label="Paid with">${PAY.map(([v, l]) => `<button type="button" data-qpay="${v}" aria-pressed="${pay === v}">${l}</button>`).join('')}</div></div>`}
+    ${!inc && f.book === 'business' ? fromRow(f.from || (bizCash() > 0 ? 'business' : 'personal'), 'qfrom') : ''}
     ${catBlock}
     ${subRow}
     <div class="note-row">
@@ -1100,6 +1113,7 @@ function bindQuick() {
   $$('[data-qkind]').forEach((b) => { b.onclick = () => { f.kind = b.dataset.qkind; f.categoryId = null; state.qAllCats = false; redraw(true); }; });
   $$('[data-qcur]').forEach((b) => { b.onclick = () => { f.currency = b.dataset.qcur; redraw(true); }; });
   $$('[data-qpay]').forEach((b) => { b.onclick = () => { f.paidWith = b.dataset.qpay; redraw(); }; });
+  $$('[data-qfrom]').forEach((b) => { b.onclick = () => { f.from = b.dataset.qfrom; redraw(); }; });
   $$('[data-qcat]').forEach((b) => { b.onclick = () => { if (f.categoryId !== b.dataset.qcat) f.subId = null; f.categoryId = b.dataset.qcat; state.qAllCats = false; state.qSubAdding = false; redraw(); }; });
   const ac = $('#qAllCats'); if (ac) ac.onclick = () => { state.qAllCats = !state.qAllCats; redraw(); };
   $$('[data-qsub]').forEach((b) => { b.onclick = () => { f.subId = b.dataset.qsub || null; redraw(); }; });
@@ -1123,7 +1137,7 @@ function bindQuick() {
     const amount = Number(String($('#qAmt').value).replace(/[^0-9.]/g, ''));
     if (!amount || amount <= 0) { $('#qErr').textContent = 'Type an amount first.'; $('#qAmt').focus(); return; }
     if (!f.categoryId) { $('#qErr').textContent = 'Add an income category first (Settings → Categories).'; return; }
-    saveExpense({ id: null, book: f.book, amount, currency: f.currency, categoryId: f.categoryId, subId: f.subId, note: $('#qNote').value, date: f.date, paidWith: f.kind === 'income' ? 'cash' : (f.paidWith || state.lastPay || 'cash') });
+    saveExpense({ id: null, book: f.book, amount, currency: f.currency, categoryId: f.categoryId, subId: f.subId, note: $('#qNote').value, date: f.date, from: f.from || (bizCash() > 0 ? 'business' : 'personal'), paidWith: f.kind === 'income' ? 'cash' : (f.paidWith || state.lastPay || 'cash') });
     f.amt = ''; f.note = ''; f.subId = null;
     $('#qAmt').value = ''; $('#qNote').value = ''; $('#qErr').textContent = '';
     $('#qAmt').focus();
@@ -1134,7 +1148,7 @@ function deskTable(list, withDate, withActions) {
   const head = `<tr>${withDate ? '<th>Date</th>' : ''}<th>Note</th><th>Category</th>${withActions ? '<th>Book</th><th>Added</th>' : ''}<th class="r">Amount</th>${withActions ? '<th></th>' : ''}</tr>`;
   const row = (e) => {
     const c = cat(e.categoryId);
-    const sub = [!withActions && !hideBookLabel && e.book !== 'personal' ? bookLabel(e.book) : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
+    const sub = [!withActions && !hideBookLabel && e.book !== 'personal' ? bookLabel(e.book) : '', isBizSpend(e) ? (paidFrom(e) === 'business' ? 'business money' : 'personal money') : '', amountSub(e), e.source === 'subscription' ? 'subscription' : '', e.paidWith === 'card' ? 'Credit card' : e.paidWith === 'bank' ? 'Bank' : ''].filter(Boolean).join(' · ');
     return `<tr class="click" data-edit="${e.id}"${withActions ? ` data-day="${ymd(e.date)}"` : ''}>
       ${withDate ? `<td class="muted">${shortDay(e.date)}</td>` : ''}
       <td class="strong">${esc(e.note || c.name)}${sub ? `<div class="exp-sub">${sub}</div>` : ''}</td>
@@ -1445,6 +1459,55 @@ function txCard(list, book, rangeLabel, desk) {
     ${more > 0 ? `<button type="button" class="btn btn-plain" data-txmore="${book}">Show ${Math.min(15, more)} more</button>` : ''}
   </div>`.replace(/^/, () => { hideBookLabel = false; return ''; });
 }
+// When will the business have paid me back? Uses the average profit share of the last 6 months
+function paybackCard(all) {
+  const putIn = sum(all), got = received(all), remaining = putIn - got;
+  const incomes = all.filter((e) => e.type === 'income');
+  if (!putIn) return '';
+  let body;
+  if (remaining <= 0) body = `<div class="pf-big amt-in">Fully paid back</div><div class="muted">You've got back everything you put in.</div>`;
+  else if (!incomes.length) body = `<div class="muted">The forecast appears after your first profit share.</div>`;
+  else {
+    const first = incomes.reduce((a, e) => (e.date < a ? e.date : a), incomes[0].date);
+    const elapsed = (now.getFullYear() - first.getFullYear()) * 12 + now.getMonth() - first.getMonth() + 1;
+    const win = Math.min(6, Math.max(1, elapsed));
+    const since = new Date(now.getFullYear(), now.getMonth() - win + 1, 1);
+    const avg = incomes.filter((e) => e.date >= since).reduce((t, e) => t + (e.amountUSD || 0), 0) / win;
+    if (!avg) body = `<div class="muted">No profit share in the last ${win} months, so there's no forecast yet.</div>`;
+    else {
+      const months = Math.ceil(remaining / avg), yrs = Math.floor(months / 12), mos = months % 12;
+      const when = new Date(now.getFullYear(), now.getMonth() + months, 1);
+      const pct = Math.min(100, got / putIn * 100);
+      body = `<div class="pf-big">${yrs ? plural(yrs, 'year', 'years') : ''}${yrs && mos ? ' ' : ''}${mos ? plural(mos, 'month', 'months') : ''}</div>
+        <div class="muted">until you get your money back · around <b>${monthLabel(when.getFullYear(), when.getMonth())}</b></div>
+        <div class="pf-track"><span style="width:${Math.max(pct, 1.5)}%"></span><i class="pf-now" style="left:${Math.max(pct, 1.5)}%"></i></div>
+        <div class="pf-ends muted"><span>Today · ${Math.round(pct)}% back</span><span>${monthLabel(when.getFullYear(), when.getMonth())} · 100%</span></div>
+        <div class="pf-facts">
+          <div><span class="muted">Average profit share</span><b>${usd(avg)}<span class="muted"> /month</span></b></div>
+          <div><span class="muted">Still to get back</span><b>${usd(remaining)}</b></div>
+        </div>
+        <div class="muted" style="font-size:12px">Based on the last ${plural(win, 'month', 'months')}. More profit share brings this closer; more money put in pushes it further.</div>`;
+    }
+  }
+  return `<div class="card payback-card"><div class="card-title">${icon('pace', 'currentColor', 18)}Payback forecast</div>${body}</div>`;
+}
+function bizCashCard(all) {
+  if (!all.length) return '';
+  const got = received(all);
+  const spentBiz = all.filter((e) => isBizSpend(e) && paidFrom(e) === 'business').reduce((t, e) => t + (e.amountUSD || 0), 0);
+  const fromMe = all.filter((e) => isBizSpend(e) && paidFrom(e) === 'personal').reduce((t, e) => t + (e.amountUSD || 0), 0);
+  const cash = got - spentBiz;
+  return `<div class="card biz-cash">
+    <div class="row"><div class="card-title">${icon('coins', 'currentColor', 18)}Business cash</div><b class="bc-amt ${cash < 0 ? 'amt-neg' : ''}">${cash < 0 ? '−' : ''}${usd(Math.abs(cash))}</b></div>
+    <div class="muted" style="font-size:13px">Profit share kept in the business and not spent yet.</div>
+    <div class="bcash-rows">
+      <div><span class="dot-g"></span><span class="grow">Profit share received</span><b>${usd(got)}</b></div>
+      <div><span class="dot-o"></span><span class="grow">Paid from business money</span><b>− ${usd(spentBiz)}</b></div>
+      <div class="muted"><span class="dot-p"></span><span class="grow">Paid from your personal money</span><b>${usd(fromMe)}</b></div>
+    </div>
+    ${cash < 0 ? '<div class="muted" style="font-size:12px">Below zero: some spending marked "Business money" was probably paid with personal money.</div>' : ''}
+  </div>`;
+}
 function businessScreen(desk) {
   const all = state.expenses.filter((e) => e.book === 'business');
   const r = state.bizRange;
@@ -1487,9 +1550,10 @@ function businessScreen(desk) {
     </div>`;
   const chart = bizChart(all);
   const tx = txCard(inRange, 'business', rangeLabel, desk);
-  if (!desk) return `${head}<div class="seg" role="group" aria-label="Period">${seg}</div>${hero}${chart}${actions}${tx}${yearsCard}${catCard}`;
+  const pb = paybackCard(all), bc = bizCashCard(all);
+  if (!desk) return `${head}<div class="seg" role="group" aria-label="Period">${seg}</div>${hero}${pb}${chart}${bc}${actions}${tx}${yearsCard}${catCard}`;
   return `${head}<div class="seg" role="group" aria-label="Period" style="max-width:420px">${seg}</div>
-    <div class="desk-cols"><div class="col-main">${hero}${chart}${tx}${yearsCard}</div><div class="side-col">${actions}${catCard}</div></div>`;
+    <div class="desk-cols"><div class="col-main">${hero}${chart}${tx}${yearsCard}</div><div class="side-col">${actions}${pb}${bc}${catCard}</div></div>`;
 }
 
 // =====================================================================
@@ -1751,6 +1815,12 @@ function countsFor(f) {
   const other = (p.y === own.y && p.m === own.m) ? nx : own;
   return `<div class="counts-for">${icon('cal', 'currentColor', 14)}<span>Counts for <b>${periodLabel(p.y, p.m)}</b></span><button type="button" class="link-btn" id="cfSwap" data-p="${other.y}-${other.m}" style="padding:0 4px">Use ${periodLabel(other.y, other.m)}</button></div>`;
 }
+// Business spending: whose money paid for it
+function fromRow(val, attr) {
+  const cash = bizCash();
+  return `<div class="pay-row from-row"><span class="pay-lbl">Paid from</span><div class="seg small" role="group" aria-label="Paid from">${FROM.map(([v, l]) => `<button type="button" data-${attr}="${v}" aria-pressed="${(val || 'personal') === v}">${l}</button>`).join('')}</div></div>
+    <div class="from-hint muted">${(val || 'personal') === 'personal' ? 'Comes out of your Free to spend this month.' : `From business cash (${usd(Math.max(0, cash))} available).`}</div>`;
+}
 function addScreen() {
   const f = state.form;
   if (!f.kind) f.kind = kindOf(f.categoryId);
@@ -1814,6 +1884,7 @@ function addScreen() {
       </div>
     </div>
     ${inc ? '' : `<div class="pay-row"><span class="pay-lbl">Paid with</span><div class="seg small" role="group" aria-label="Paid with">${PAY.map(([v, l]) => `<button type="button" data-pay="${v}" aria-pressed="${(f.paidWith || 'cash') === v}">${l}</button>`).join('')}</div></div>`}
+    ${!inc && f.book === 'business' ? fromRow(f.from, 'from') : ''}
     ${catBtns}
     ${subRow}
     <div class="note-row">
@@ -1959,6 +2030,7 @@ function bindAdd() {
     updAmt();
   };
   $$('[data-key]').forEach((b) => { b.onclick = () => press(b.dataset.key); });
+  $$('[data-from]').forEach((b) => { b.onclick = () => { f.from = b.dataset.from; f.note = $('#note').value; render(); }; });
   $$('[data-cur]').forEach((b) => { b.onclick = () => { f.currency = b.dataset.cur; if (f.currency === 'KHR') f.amountStr = f.amountStr.split('.')[0]; render(); }; });
   $$('[data-book]').forEach((b) => { b.onclick = () => { if (f.book === b.dataset.book) return; f.book = b.dataset.book; f.categoryId = firstOfKind(f.book, f.kind); render(); }; });
   $$('[data-kind]').forEach((b) => { b.onclick = () => { if (f.kind === b.dataset.kind) return; f.kind = b.dataset.kind; f.categoryId = firstOfKind(f.book, f.kind); render(); }; });

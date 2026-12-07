@@ -28,6 +28,15 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+
+  // Paid from, payback forecast, business cash
+  'Paid from': 'បង់ពី', 'Personal money': 'លុយផ្ទាល់ខ្លួន', 'Business money': 'លុយអាជីវកម្ម', 'personal money': 'លុយផ្ទាល់ខ្លួន', 'business money': 'លុយអាជីវកម្ម',
+  'Comes out of your Free to spend this month.': 'ដកចេញពីលុយអាចចាយបានរបស់អ្នកខែនេះ។', 'To business (your money)': 'ទៅអាជីវកម្ម (លុយរបស់អ្នក)',
+  'Personal money only. Profit share stays in the business; only your own money put into the business is counted here.': 'សម្រាប់លុយផ្ទាល់ខ្លួនប៉ុណ្ណោះ។ ប្រាក់ចំណេញនៅក្នុងអាជីវកម្ម មានតែលុយផ្ទាល់ខ្លួនដែលដាក់ចូលអាជីវកម្មប៉ុណ្ណោះដែលរាប់នៅទីនេះ។',
+  'Payback forecast': 'ការព្យាករណ៍ការទទួលដើមវិញ', 'Fully paid back': 'បានមកវិញគ្រប់ចំនួន', "You've got back everything you put in.": 'អ្នកបានទទួលមកវិញគ្រប់ចំនួនដែលបានដាក់ចូល។',
+  'The forecast appears after your first profit share.': 'ការព្យាករណ៍នឹងបង្ហាញបន្ទាប់ពីប្រាក់ចំណេញលើកដំបូង។', 'Average profit share': 'ប្រាក់ចំណេញមធ្យម', 'Still to get back': 'នៅត្រូវទទួលមកវិញ',
+  'Business cash': 'សាច់ប្រាក់អាជីវកម្ម', 'Profit share kept in the business and not spent yet.': 'ប្រាក់ចំណេញដែលទុកក្នុងអាជីវកម្ម និងមិនទាន់ចាយ។', 'Profit share received': 'ប្រាក់ចំណេញបានទទួល',
+  'Paid from business money': 'បង់ពីលុយអាជីវកម្ម', 'Paid from your personal money': 'បង់ពីលុយផ្ទាល់ខ្លួន', 'until you get your money back · around': 'ទើបអ្នកទទួលដើមវិញ · ប្រហែល',
   'Personal money only. Business money in and out is on the Business page.': 'សម្រាប់លុយផ្ទាល់ខ្លួនប៉ុណ្ណោះ។ លុយចូល និងចេញរបស់អាជីវកម្មនៅទំព័រអាជីវកម្ម។',
   'All regular payments': 'ការបង់ប្រាក់ទៀងទាត់ទាំងអស់', 'Sorted by next date': 'តម្រៀបតាមថ្ងៃបន្ទាប់', 'Updated': 'បានកែ',
 
@@ -227,6 +236,11 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^From business cash \((\$[\d,.]+) available\)\.$/, (m) => `ពីសាច់ប្រាក់អាជីវកម្ម (មាន ${m[1]})។`],
+  [/^Today · (\d+)% back$/, (m) => `ថ្ងៃនេះ · បានមកវិញ ${m[1]}%`],
+  [/^Based on the last (.+)\. More profit share brings this closer; more money put in pushes it further\.$/, (m) => `ផ្អែកលើ ${tr(m[1])} ចុងក្រោយ។ ប្រាក់ចំណេញច្រើនធ្វើឱ្យឆាប់ ការដាក់លុយបន្ថែមធ្វើឱ្យយូរ។`],
+  [/^(\d+) years?$/, (m) => `${m[1]} ឆ្នាំ`],
+  [/^(\d+) years? (\d+) months?$/, (m) => `${m[1]} ឆ្នាំ ${m[2]} ខែ`],
   [/^Business: (\$[\d,.]+) got back · (\$[\d,.]+) put back( · (\$[\d,.]+) kept)?$/, (m) => `អាជីវកម្ម៖ ទទួលមកវិញ ${m[1]} · ដាក់ចូលវិញ ${m[2]}${m[4] ? ` · រក្សាទុក ${m[4]}` : ''}`],
   [/^Extra business money put in \((\$[\d,.]+)\) is not counted here\.$/, (m) => `ប្រាក់ដាក់ចូលអាជីវកម្មបន្ថែម (${m[1]}) មិនរាប់នៅទីនេះទេ។`],
   [/^Spent: Personal (\$[\d,.]+)( · House (\$[\d,.]+))?$/, (m) => `បានចាយ៖ ផ្ទាល់ខ្លួន ${m[1]}${m[3] ? ` · ផ្ទះ ${m[3]}` : ''}`],
