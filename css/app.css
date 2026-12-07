@@ -712,3 +712,54 @@ tr.h-lift > td:last-child { border-radius: 0 12px 12px 0; }
   .sub-line .sub-amt { width: 150px; flex-shrink: 0; align-items: flex-end; text-align: right; }
   .sub-cols span:last-child { width: 150px; text-align: right; }
 }
+
+/* Pay month */
+.inline-select { width: 84px; height: 38px; text-align: center; font-weight: 600; }
+.counts-for { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--text-2); }
+.counts-for b { color: var(--green-text); }
+
+/* Money in & out: sources, regular payments, free to spend */
+.cash { gap: 12px; }
+.ff-block { display: flex; flex-direction: column; gap: 8px; }
+.ff-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
+.ff-line > span { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 500; }
+.ff-line b { font-size: 16px; }
+.ff-line.minus b { color: var(--text); }
+.ff-line.small { font-size: 12px; }
+.ff-sub { font-size: 12px; margin-top: -8px; padding-left: 21px; }
+.src-bar { display: flex; gap: 3px; height: 12px; border-radius: 6px; overflow: hidden; }
+.src-bar span { display: block; height: 100%; }
+.src-key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-2); }
+.src-key span { display: inline-flex; align-items: center; gap: 5px; }
+.src-key i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.ff-free { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--divider); padding-top: 12px; }
+.ff-free .ff-line > span { color: var(--text); font-weight: 700; }
+.ff-free .ff-line b { font-size: 20px; letter-spacing: -0.3px; }
+.ff-bar { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
+.ff-bar span { display: block; height: 100%; border-radius: 5px; background: #3CCB5A; }
+.ff-bar.near span { background: #FFB020; } .ff-bar.over span { background: #F0443A; }
+/* Regular payments */
+.pill.kind-subscription, .kind-key i.kind-subscription, .ks-seg.kind-subscription { background: rgba(139, 92, 246, 0.14); color: #6D3FE0; }
+.pill.kind-rent, .kind-key i.kind-rent, .ks-seg.kind-rent { background: rgba(255, 176, 32, 0.18); color: #A86400; }
+.pill.kind-loan, .kind-key i.kind-loan, .ks-seg.kind-loan { background: rgba(255, 93, 158, 0.15); color: #C2185B; }
+.pill.kind-bill, .kind-key i.kind-bill, .ks-seg.kind-bill { background: rgba(41, 182, 246, 0.16); color: #0B7FB5; }
+.ks-seg.kind-subscription { background: #8B5CF6; } .ks-seg.kind-rent { background: #FFB020; } .ks-seg.kind-loan { background: #FF5D9E; } .ks-seg.kind-bill { background: #29B6F6; }
+.kind-key i.kind-subscription { background: #8B5CF6; } .kind-key i.kind-rent { background: #FFB020; } .kind-key i.kind-loan { background: #FF5D9E; } .kind-key i.kind-bill { background: #29B6F6; }
+.kind-split { display: flex; gap: 3px; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 14px; }
+.kind-split span { display: block; height: 100%; }
+.kind-key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-2); margin-top: 8px; }
+.kind-key span { display: inline-flex; align-items: center; gap: 5px; }
+.kind-key i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+[data-theme="dark"] .pill.kind-subscription { color: #B79CFF; } [data-theme="dark"] .pill.kind-rent { color: #FFC857; }
+[data-theme="dark"] .pill.kind-loan { color: #FF8DBA; } [data-theme="dark"] .pill.kind-bill { color: #7FD3FF; }
+.sub-pills.as-col { width: 270px; }
+@media (min-width: 900px) { .sub-cols span:nth-child(2) { width: 270px; } }
+.loan-bar { display: block; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; margin-top: 6px; max-width: 260px; }
+.loan-bar span { display: block; height: 100%; background: #FF5D9E; border-radius: 3px; }
+.loan-txt { display: block; font-size: 12px; color: var(--text-2); margin-top: 3px; }
+.kind-seg button { padding: 0 6px; }
+.bills-due { gap: 8px; border: 1.5px solid #29B6F6; }
+.bills-due .card-title { display: flex; align-items: center; gap: 8px; }
+.bd-row { display: flex; align-items: center; gap: 10px; }
+.bd-row .grow { display: flex; flex-direction: column; font-size: 14px; min-width: 0; }
+.bd-row .grow .muted { font-size: 12px; }

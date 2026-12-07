@@ -91,6 +91,8 @@ export const DEFAULT_CATEGORIES = [
   { id: 'p-family', book: 'personal', name: 'Family', color: 'rose', icon: 'family', order: 6 },
   { id: 'p-health', book: 'personal', name: 'Health', color: 'green', icon: 'health', order: 7 },
   { id: 'p-subs', book: 'personal', name: 'Subscriptions', color: 'violet', icon: 'subs', order: 7.5 },
+  { id: 'p-rent', book: 'personal', name: 'Rent', color: 'amber', icon: 'build', order: 7.6 },
+  { id: 'p-loan', book: 'personal', name: 'Loan', color: 'rose', icon: 'coins', order: 7.7 },
   { id: 'p-other', book: 'personal', name: 'Other', color: 'gray', icon: 'other', order: 8 },
   { id: 'p-salary', book: 'personal', name: 'Salary', color: 'green', icon: 'income', order: 20, kind: 'income' },
   { id: 'p-bonus', book: 'personal', name: 'Bonus', color: 'teal', icon: 'sun', order: 21, kind: 'income' },

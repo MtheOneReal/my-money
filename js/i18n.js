@@ -28,6 +28,21 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'All regular payments': 'ការបង់ប្រាក់ទៀងទាត់ទាំងអស់', 'Sorted by next date': 'តម្រៀបតាមថ្ងៃបន្ទាប់', 'Updated': 'បានកែ',
+
+  // Pay month, regular payments, free to spend
+  'Month starts on day': 'ខែចាប់ផ្តើមនៅថ្ងៃទី', 'Months run 1st to end of month.': 'ខែរាប់ពីថ្ងៃទី 1 ដល់ចុងខែ។', 'Pay month saved': 'បានរក្សាទុកខែប្រាក់ខែ', 'Months now run 1st to end of month': 'ឥឡូវខែរាប់ពីថ្ងៃទី 1 ដល់ចុងខែ',
+  'Regular payments': 'ការបង់ប្រាក់ទៀងទាត់', 'Regular': 'ទៀងទាត់', 'Subscription': 'ការជាវ', 'Rent': 'ថ្លៃជួល', 'Loan': 'កម្ចី', 'Bill': 'វិក្កយបត្រ', 'Type': 'ប្រភេទ',
+  'New regular payment': 'ការបង់ប្រាក់ទៀងទាត់ថ្មី', 'Edit regular payment': 'កែការបង់ប្រាក់ទៀងទាត់', 'Usual amount (estimate)': 'ចំនួនធម្មតា (ប៉ាន់ស្មាន)', 'Payment each time': 'ចំនួនបង់ម្តងៗ',
+  'Amount left to pay today': 'ចំនួននៅសល់ត្រូវបង់គិតត្រឹមថ្ងៃនេះ', '· the app counts down each payment': '· កម្មវិធីនឹងដកចេញរាល់ពេលបង់', 'Next due date': 'ថ្ងៃត្រូវបង់បន្ទាប់', 'Next payment date': 'ថ្ងៃបង់បន្ទាប់',
+  'On its due date the app reminds you on Home, and you type the real amount. Nothing is added by itself.': 'ដល់ថ្ងៃត្រូវបង់ កម្មវិធីរំលឹកនៅទំព័រដើម ហើយអ្នកវាយចំនួនពិត។ មិនបន្ថែមដោយស្វ័យប្រវត្តិទេ។',
+  'Save subscription': 'រក្សាទុកការជាវ', 'Save rent': 'រក្សាទុកថ្លៃជួល', 'Save loan': 'រក្សាទុកកម្ចី', 'Save bill': 'រក្សាទុកវិក្កយបត្រ',
+  'Paid off': 'បង់រួចរាល់', 'Loan paid off': 'កម្ចីបង់រួចរាល់', 'Due now · type the amount': 'ដល់ថ្ងៃបង់ · វាយចំនួន', 'Bills to pay': 'វិក្កយបត្រត្រូវបង់', 'Enter amount': 'វាយចំនួន', 'Skip': 'រំលង', 'Skipped until next time': 'បានរំលងដល់លើកក្រោយ', 'Due today': 'ដល់ថ្ងៃបង់ថ្ងៃនេះ',
+  'Payment': 'ការបង់', 'Type · Repeats · Status': 'ប្រភេទ · ធ្វើឡើងវិញ · ស្ថានភាព',
+  'Subscriptions, rent and loans are added to your expenses on their date. Bills remind you to type the amount.': 'ការជាវ ថ្លៃជួល និងកម្ចី ត្រូវបានបញ្ចូលទៅចំណាយនៅថ្ងៃរបស់វា។ វិក្កយបត្ររំលឹកអ្នកឱ្យវាយចំនួន។',
+  'Nothing here yet. Tap': 'មិនទាន់មានអ្វីទេ។ ចុច', 'to add rent, a loan, a bill or a subscription like Netflix.': 'ដើម្បីបន្ថែមថ្លៃជួល កម្ចី វិក្កយបត្រ ឬការជាវដូចជា Netflix។',
+  'Free to spend': 'អាចចាយបាន', 'Left to spend': 'នៅសល់សម្រាប់ចាយ', 'Left over': 'នៅសល់', 'Over by': 'លើស', 'No money in recorded for this month yet.': 'មិនទាន់មានប្រាក់ចូលសម្រាប់ខែនេះទេ។',
+  'Business': 'អាជីវកម្ម', 'Other': 'ផ្សេងៗ',
   'Monthly': 'ប្រចាំខែ', 'Yearly': 'ប្រចាំឆ្នាំ', 'Active': 'សកម្ម', 'Paused': 'ផ្អាក', 'Cancelled': 'បានបោះបង់', 'No more renewals': 'លែងបន្តទៀតហើយ', 'Subscription': 'ការជាវ', 'Repeats · Status': 'ធ្វើឡើងវិញ · ស្ថានភាព', 'Amount': 'ចំនួន',
   'New here? Ask the app owner to add you.': 'អ្នកថ្មី? សូមសុំម្ចាស់កម្មវិធីបង្កើតគណនីឱ្យ។',
 
@@ -211,6 +226,22 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^Due (.+) · late · usually (.+)$/, (m) => `ត្រូវបង់ ${tr(m[1])} · យឺត · ធម្មតា ${m[2]}`],
+  [/^Due today · usually (.+)$/, (m) => `ត្រូវបង់ថ្ងៃនេះ · ធម្មតា ${m[1]}`],
+  [/^Due (.+) · usually (.+)$/, (m) => `ត្រូវបង់ ${tr(m[1])} · ធម្មតា ${m[2]}`],
+  [/^Counts for$/, () => 'រាប់សម្រាប់'],
+  [/^Use (.+)$/, (m) => `ប្រើ ${tr(m[1])}`],
+  [/^Now: (.+)$/, (m) => `ឥឡូវ៖ ${tr(m[1])}`],
+  [/^Your payday\. (.*)$/, (m) => `ថ្ងៃបើកប្រាក់ខែ។ ${tr(m[1])}`],
+  [/^Next payment (.+)$/, (m) => `បង់បន្ទាប់ ${tr(m[1])}`],
+  [/^Due (.+) · about$/, (m) => `ត្រូវបង់ ${tr(m[1])} · ប្រហែល`],
+  [/^(\$[\d,]+) left · (\d+) payments? to go$/, (m) => `នៅសល់ ${m[1]} · ${m[2]} ដងទៀត`],
+  [/^(\$[\d,.]+) paid · (\$[\d,.]+) still to come$/, (m) => `បានបង់ ${m[1]} · នៅត្រូវបង់ ${m[2]}`],
+  [/^(\$[\d,.]+) paid$/, (m) => `បានបង់ ${m[1]}`],
+  [/^Everyday spending (\$[\d,.]+)$/, (m) => `ចំណាយប្រចាំថ្ងៃ ${m[1]}`],
+  [/^Business money put in \((\$[\d,.]+)\) is not counted here\.$/, (m) => `ប្រាក់ដាក់ចូលអាជីវកម្ម (${m[1]}) មិនរាប់នៅទីនេះទេ។`],
+  [/^(Salary|Bonus|Business|Other) (\$[\d,.]+)$/, (m) => `${tr(m[1])} ${m[2]}`],
+  [/^(Subscription|Rent|Loan|Bill) (\$[\d,.]+)$/, (m) => `${tr(m[1])} ${m[2]}`],
   [/^Renews (.+)$/, (m) => `បន្តនៅ ${tr(m[1])}`],
   [/^(\$[\d,]+) over$/, (m) => `លើស ${m[1]}`],
   [/^(\$[\d,]+) left$/, (m) => `នៅសល់ ${m[1]}`],

@@ -174,7 +174,7 @@ const state = {
   expenses: [], loaded: false,
   subs: [], subsLoaded: false,
   sync: { state: 'checking', at: null },
-  month: { y: now.getFullYear(), m: now.getMonth() },
+  month: null, // set to the current pay month once settings are loaded
   hist: { q: '', cat: 'all', sub: 'all', pay: 'all', book: 'all', y: now.getFullYear(), m: now.getMonth() },
   houseRange: 'all',
   form: null, subForm: null,
@@ -271,7 +271,7 @@ function listen() {
 // =====================================================================
 const catsFor = (book, includeHidden = false) => state.cats.filter((c) => c.book === book && !c.deleted && (includeHidden || !c.hidden));
 const cat = (id) => state.catById[id] || { name: 'Other', color: 'gray', icon: 'other' };
-const inMonth = (book, y, m) => state.expenses.filter((e) => e.book === book && sameMonth(e.date, y, m));
+const inMonth = (book, y, m) => state.expenses.filter((e) => e.book === book && inPeriod(e, y, m));
 const sum = (list) => list.reduce((s, e) => s + (e.type === 'income' ? 0 : (Number(e.amountUSD) || 0)), 0);
 const received = (list) => list.reduce((s, e) => s + (e.type === 'income' ? (Number(e.amountUSD) || 0) : 0), 0);
 const isIncomeCat = (id) => cat(id).kind === 'income';
@@ -314,7 +314,41 @@ function byCategory(list, groupHouse = false) {
   return Object.entries(map).map(([id, v]) => ({ id, v, c: SLICES[id] || cat(id) })).sort((a, b) => b.v - a.v);
 }
 // Everything that left my pocket this month: Personal + House
-const allInMonth = (y, m) => state.expenses.filter((e) => sameMonth(e.date, y, m));
+// Pay months: a "month" runs from the chosen start day (e.g. 25 Nov – 24 Dec) and is named by the month it starts in.
+// With start day 1 it is the normal calendar month.
+const payStart = () => Math.min(28, Math.max(1, Number(state.settings.monthStart) || 1));
+const periodStartDate = (y, m) => new Date(y, m, payStart());
+function periodOf(d) {
+  const st = payStart();
+  return d.getDate() >= st ? { y: d.getFullYear(), m: d.getMonth() } : (() => { const p = new Date(d.getFullYear(), d.getMonth() - 1, 1); return { y: p.getFullYear(), m: p.getMonth() }; })();
+}
+const EARLY_PAY_DAYS = 10;
+const isPayIncome = (e) => e.type === 'income' && (e.categoryId === 'p-salary' || e.categoryId === 'p-bonus');
+// Salary or bonus that arrives up to 10 days before the start day counts for the coming pay month
+function entryPeriod(e) {
+  if (e.forPeriod) { const [y, m] = e.forPeriod.split('-').map(Number); return { y, m }; }
+  return autoPeriod(e.date, isPayIncome(e));
+}
+function autoPeriod(date, payIncome) {
+  const p = periodOf(date);
+  if (payIncome && payStart() > 1) {
+    const nx = new Date(p.y, p.m + 1, 1); const nextStart = periodStartDate(nx.getFullYear(), nx.getMonth());
+    if ((nextStart - date) / 864e5 <= EARLY_PAY_DAYS && nextStart > date) return { y: nx.getFullYear(), m: nx.getMonth() };
+  }
+  return p;
+}
+const inPeriod = (e, y, m) => { const p = entryPeriod(e); return p.y === y && p.m === m; };
+const allInMonth = (y, m) => state.expenses.filter((e) => inPeriod(e, y, m));
+const periodDays = (y, m) => { const n = new Date(y, m + 1, 1); return Math.round((periodStartDate(n.getFullYear(), n.getMonth()) - periodStartDate(y, m)) / 864e5); };
+const periodDayIndex = (y, m, d = new Date()) => Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - periodStartDate(y, m)) / 864e5) + 1;
+function periodLabel(y, m) {
+  if (payStart() === 1) return monthLabel(y, m);
+  const a = periodStartDate(y, m), n = new Date(y, m + 1, 1), b = new Date(periodStartDate(n.getFullYear(), n.getMonth()) - 864e5);
+  const dm = (d) => fmtDayShort(new Date(new Date().getFullYear(), d.getMonth(), d.getDate()));
+  return `${dm(a)} – ${dm(b)}${b.getFullYear() !== new Date().getFullYear() ? ' ' + b.getFullYear() : ''}`;
+}
+// Short name for charts: the calendar month that holds most of the pay month
+const periodShort = (y, m) => { const d = payStart() > 15 ? new Date(y, m + 1, 1) : new Date(y, m, 1); return monthLabel(d.getFullYear(), d.getMonth()).split(' ')[0].slice(0, 3); };
 
 // Back-dated entries: "Added" uses the transaction's own date, keeping the time of day it was entered
 // Monthly backup: once a month a full copy of everything is saved in your account (last 6 kept)
@@ -410,7 +444,7 @@ function saveExpense(f) {
   const amount = Number(f.amount);
   const data = {
     book: f.book, date: Timestamp.fromDate(parseYmd(f.date)), amount, currency: f.currency,
-    rateUsed: rate(), amountUSD: toUSD(amount, f.currency), categoryId: f.categoryId, subId: (f.subId && subsOf(f.categoryId).some((x) => x.id === f.subId)) ? f.subId : null, note: (f.note || '').trim(),
+    rateUsed: rate(), amountUSD: toUSD(amount, f.currency), forPeriod: f.forPeriod || null, categoryId: f.categoryId, subId: (f.subId && subsOf(f.categoryId).some((x) => x.id === f.subId)) ? f.subId : null, note: (f.note || '').trim(),
     type: isIncomeCat(f.categoryId) ? 'income' : 'expense', paidWith: f.paidWith || 'cash', updatedAt: serverTimestamp()
   };
   if (!isIncomeCat(f.categoryId)) state.lastCat[f.book] = f.categoryId;
@@ -420,7 +454,11 @@ function saveExpense(f) {
     const old = state.expenses.find((x) => x.id === f.id);
     const st = old && ymd(old.date) !== f.date ? addedStamp(f.date, new Date(old.created)) : null;
     p = updateDoc(doc(userCol('expenses'), f.id), st ? { ...data, createdAt: st } : data);
-  } else p = addDoc(userCol('expenses'), { ...data, source: 'manual', createdAt: addedStamp(f.date) || serverTimestamp() });
+  } else {
+    const bill = f.billFor ? state.subs.find((x) => x.id === f.billFor) : null;
+    p = addDoc(userCol('expenses'), { ...data, source: bill ? 'bill' : 'manual', ...(bill ? { subscriptionId: bill.id } : {}), createdAt: addedStamp(f.date) || serverTimestamp() });
+    if (bill) advanceBill(bill.id);
+  }
   p.catch((e) => toast('Not saved: ' + (e.code || e.message)));
   toast(f.id ? 'Updated' : isIncomeCat(f.categoryId) ? 'Income saved' : 'Expense saved');
 }
@@ -457,7 +495,7 @@ const firstOfKind = (book, kind) => {
 function newForm(book = 'personal', id = null, kind = 'expense') {
   if (id) {
     const e = state.expenses.find((x) => x.id === id);
-    if (e) return { id, kind: kindOf(e.categoryId), book: e.book, amountStr: e.currency === 'KHR' ? String(Math.round(e.amount)) : Number(e.amount).toFixed(2).replace(/\.00$/, ''), currency: e.currency || 'USD', categoryId: e.categoryId, subId: e.subId || null, note: e.note || '', date: ymd(e.date), paidWith: e.paidWith || 'cash' };
+    if (e) return { id, kind: kindOf(e.categoryId), book: e.book, amountStr: e.currency === 'KHR' ? String(Math.round(e.amount)) : Number(e.amount).toFixed(2).replace(/\.00$/, ''), currency: e.currency || 'USD', categoryId: e.categoryId, subId: e.subId || null, forPeriod: e.forPeriod || null, note: e.note || '', date: ymd(e.date), paidWith: e.paidWith || 'cash' };
   }
   return { id: null, kind, book, amountStr: '', categoryId: firstOfKind(book, kind), currency: 'USD', note: '', date: todayYmd(), paidWith: state.lastPay || 'cash' };
 }
@@ -471,6 +509,20 @@ function addCycle(d, cycle, anchorDay) {
   const last = new Date(y, m + 1, 0).getDate();
   return new Date(y, m, Math.min(anchorDay || d.getDate(), last), 12);
 }
+// Regular payment kinds: subscription (default), rent, loan, bill (a bill's amount changes, so you type it each time)
+const RKINDS = [['subscription', 'Subscription'], ['rent', 'Rent'], ['loan', 'Loan'], ['bill', 'Bill']];
+const kindOfSub = (s) => s.kind || 'subscription';
+const kindName = (k) => (RKINDS.find((x) => x[0] === k) || RKINDS[0])[1];
+// Loan: what is left = balance when added − payments made since then
+function loanInfo(s) {
+  if (kindOfSub(s) !== 'loan' || !(Number(s.loanLeft) > 0)) return null;
+  const since = s.loanSince ? parseYmd(s.loanSince) : new Date(0);
+  const paid = state.expenses.filter((e) => e.subscriptionId === s.id && e.date >= since).reduce((t, e) => t + (e.amountUSD || 0), 0);
+  const start = toUSD(Number(s.loanLeft), s.currency);
+  const left = Math.max(0, start - paid);
+  const per = toUSD(s.amount, s.currency) || 1;
+  return { start, paid, left, togo: Math.ceil(left / per - 1e-9), pct: start ? Math.min(100, paid / start * 100) : 0 };
+}
 const subMonthlyUSD = (s) => toUSD(s.amount, s.currency) / (s.cycle === 'yearly' ? 12 : 1);
 const activeSubs = () => state.subs.filter((s) => (s.status || 'active') === 'active');
 
@@ -478,7 +530,7 @@ let renewing = false;
 async function processRenewals() {
   if (renewing || !state.user) return;
   const today = noon(new Date());
-  const due = activeSubs().filter((s) => noon(s.next) <= today);
+  const due = activeSubs().filter((s) => noon(s.next) <= today && kindOfSub(s) !== 'bill' && !(loanInfo(s) && loanInfo(s).left <= 0));
   if (!due.length) return;
   renewing = true;
   let added = 0;
@@ -532,11 +584,11 @@ function remindRenewals() {
 function newSubForm(id = null) {
   if (id) {
     const s = state.subs.find((x) => x.id === id);
-    if (s) return { id, name: s.name, amountStr: String(s.amount), currency: s.currency || 'USD', cycle: s.cycle || 'monthly', date: ymd(s.next), book: s.book || 'personal', categoryId: s.categoryId, remind: s.remind !== false, status: s.status || 'active', paidWith: s.paidWith || 'card' };
+    if (s) return { id, name: s.name, amountStr: String(s.amount), currency: s.currency || 'USD', cycle: s.cycle || 'monthly', date: ymd(s.next), book: s.book || 'personal', categoryId: s.categoryId, remind: s.remind !== false, status: s.status || 'active', paidWith: s.paidWith || 'card', kind: kindOfSub(s), loanLeftStr: s.loanLeft ? String(s.loanLeft) : '', loanSince: s.loanSince || null };
   }
   const bills = catsFor('personal').find((c) => c.id === 'p-subs') || catsFor('personal').find((c) => c.id === 'p-bills') || catsFor('personal')[0] || {};
   const d = new Date(); d.setMonth(d.getMonth() + 1);
-  return { id: null, name: '', amountStr: '', currency: 'USD', cycle: 'monthly', date: ymd(d), book: 'personal', categoryId: bills.id, remind: true, status: 'active', paidWith: 'card' };
+  return { id: null, name: '', amountStr: '', currency: 'USD', cycle: 'monthly', date: ymd(d), book: 'personal', categoryId: bills.id, remind: true, status: 'active', paidWith: 'card', kind: state.newSubKind || 'subscription', loanLeftStr: '' };
 }
 
 // =====================================================================
@@ -626,7 +678,7 @@ function amountSub(e) { return e.currency === 'KHR' ? `paid ${riel(e.amount)}` :
 function monthSwitcher(id) {
   return `<div class="month-switch">
     <button class="round-btn" type="button" data-month="${id}:-1" aria-label="Previous month">${icon('left', 'currentColor', 18)}</button>
-    <h1 class="title" style="margin:0">${monthLabel(state.month.y, state.month.m)}</h1>
+    <h1 class="title" style="margin:0">${periodLabel(state.month.y, state.month.m)}</h1>
     <button class="round-btn" type="button" data-month="${id}:1" aria-label="Next month">${icon('right', 'currentColor', 18)}</button>
   </div>`;
 }
@@ -787,8 +839,27 @@ function cardLine(list) {
   if (!card.length) return '';
   return `<a href="#history" class="renew-line" id="cardLine">${icon('card', 'currentColor', 16)}<span class="grow">On credit card this month</span><b>${usd(sum(card))}</b></a>`;
 }
+// Bills whose amount changes: due ones wait on Home for you to type the amount
+function billsDueCard() {
+  const due = activeSubs().filter((s) => kindOfSub(s) === 'bill' && daysUntil(s.next) <= 2);
+  if (!due.length) return '';
+  return `<div class="card bills-due">
+    <div class="card-title">${catIcon('bills', '#0B7FB5', 18)}Bills to pay</div>
+    ${due.map((s) => { const d = daysUntil(s.next); return `<div class="bd-row">
+      ${catTile(cat(s.categoryId), 36, 18, 10)}
+      <span class="grow"><b>${esc(s.name)}</b><span class="muted">${d < 0 ? `Due ${shortDay(s.next)} · late` : d === 0 ? 'Due today' : `Due ${inDays(d)}`} · usually ${s.currency === 'KHR' ? riel(s.amount) : usd(s.amount)}</span></span>
+      <button type="button" class="btn small-btn inline" data-billpay="${s.id}">Enter amount</button>
+      <button type="button" class="link-btn" data-billskip="${s.id}" title="Skip this one" style="padding:0 6px">Skip</button>
+    </div>`; }).join('')}
+  </div>`;
+}
+function advanceBill(id) {
+  const s = state.subs.find((x) => x.id === id); if (!s) return;
+  const nx = addCycle(s.next, s.cycle, s.anchorDay || s.next.getDate());
+  return updateDoc(doc(userCol('subscriptions'), id), { nextBillingDate: Timestamp.fromDate(noon(nx)) }).catch((e) => toast('Not saved: ' + (e.code || e.message)));
+}
 function nextRenewalLine() {
-  const s = activeSubs()[0];
+  const s = activeSubs().filter((x) => kindOfSub(x) !== 'bill')[0];
   if (!s) return '';
   const d = daysUntil(s.next);
   return `<a href="#subs" class="renew-line">${icon('subs', 'currentColor', 16)}<span class="grow">${esc(s.name)} renews ${inDays(d)}</span><b>${s.currency === 'KHR' ? riel(s.amount) : usd(s.amount)}</b></a>`;
@@ -797,14 +868,14 @@ function nextRenewalLine() {
 // =====================================================================
 // Home
 // =====================================================================
-const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
-const isThisMonth = (y, m) => y === now.getFullYear() && m === now.getMonth();
+const daysInMonth = (y, m) => periodDays(y, m);
+const isThisMonth = (y, m) => { const p = periodOf(new Date()); return y === p.y && m === p.m; };
 // Compare with last month: same day for the current month, whole month for past months
 function compareLine(y, m, total) {
   const p = new Date(y, m - 1, 1), py = p.getFullYear(), pm = p.getMonth();
   const cur = isThisMonth(y, m);
-  const day = Math.min(new Date().getDate(), daysInMonth(py, pm));
-  const prev = sum(allInMonth(py, pm).filter((e) => !cur || e.date.getDate() <= day));
+  const day = periodDayIndex(y, m);
+  const prev = sum(allInMonth(py, pm).filter((e) => !cur || periodDayIndex(py, pm, e.date) <= day));
   if (!prev) return '';
   const pct = Math.round((total - prev) / prev * 100);
   if (pct === 0) return `<div class="insight">${icon('equal', 'currentColor', 15)}<span>Same as ${cur ? 'this time last month' : 'last month'}</span></div>`;
@@ -814,7 +885,7 @@ function compareLine(y, m, total) {
 // Where the month is heading (living costs, like the budget)
 function paceLine(y, m, living) {
   if (!isThisMonth(y, m)) return '';
-  const d = new Date().getDate();
+  const d = periodDayIndex(y, m);
   if (d < 7 || !living) return ''; // too early in the month to guess
   const proj = living / d * daysInMonth(y, m);
   const budget = Number(state.settings.monthlyBudget) || 0;
@@ -827,7 +898,7 @@ function budgetsCard(list, y, m) {
   const set = state.cats.filter((c) => !c.deleted && c.kind !== 'income' && catBudget(c.id) > 0);
   if (!set.length) return `<a class="card budget-cta" href="#categories" data-catbook="personal">${icon('target', 'currentColor', 18)}<span class="grow"><b>Set a budget per category</b><span class="muted">e.g. Food $150 a month: see where you overspend</span></span>${icon('right', 'currentColor', 16)}</a>`;
   const cur = isThisMonth(y, m);
-  const evenPct = cur ? new Date().getDate() / daysInMonth(y, m) * 100 : 100;
+  const evenPct = cur ? Math.min(100, periodDayIndex(y, m) / daysInMonth(y, m) * 100) : 100;
   const dark = isDark();
   const rows = set.map((c) => {
     const spent = sum(list.filter((e) => e.categoryId === c.id)), b = catBudget(c.id), pct = spent / b * 100;
@@ -850,19 +921,60 @@ function budgetsCard(list, y, m) {
     ${cur ? '<div class="muted bg-key"><i></i>Line = where you\'d be at an even pace today</div>' : ''}
   </div>`;
 }
+// Regular payments for a pay month: already paid + still coming (bills at their usual amount)
+function regularFor(y, m, list) {
+  const paid = list.filter((e) => e.subscriptionId && e.type !== 'income' && e.book !== 'business');
+  const paidUSD = paid.reduce((t, e) => t + (e.amountUSD || 0), 0);
+  const n = new Date(y, m + 1, 1), end = periodStartDate(n.getFullYear(), n.getMonth());
+  const coming = [];
+  const today = noon(new Date());
+  activeSubs().forEach((sb) => {
+    if ((sb.book || 'personal') === 'business') return;
+    const li = loanInfo(sb); if (li && li.left <= 0) return;
+    let d = noon(sb.next), guard = 0;
+    // an unpaid bill that is already due still counts (it has not been entered yet)
+    while (d < end && guard++ < 40) { if (d >= periodStartDate(y, m) && (d >= today || kindOfSub(sb) === 'bill')) coming.push({ s: sb, d }); d = noon(addCycle(d, sb.cycle, sb.anchorDay || sb.next.getDate())); }
+  });
+  const comingUSD = coming.reduce((t, x) => t + toUSD(x.s.amount, x.s.currency), 0);
+  return { paidUSD, comingUSD, total: paidUSD + comingUSD, paid, coming };
+}
+const INCOME_SRC = [
+  ['salary', 'Salary', '#3CCB5A', (e) => e.categoryId === 'p-salary'],
+  ['bonus', 'Bonus', '#1FC7A5', (e) => e.categoryId === 'p-bonus'],
+  ['biz', 'Business', '#29B6F6', (e) => e.book === 'business'],
+  ['other', 'Other', '#9AA0A6', () => true]
+];
 function cashflowCard(list, y, m) {
-  const inc = received(list), out = sum(list), left = inc - out;
+  const inc = received(list), out = sum(list);
   const everIncome = state.expenses.some((e) => e.type === 'income');
   if (!inc && !everIncome) return `<div class="card cash-cta"><div class="grow"><div class="card-title">Add your income</div><div class="muted">See money in, money out and what's left each month.</div></div><button class="btn small-btn inline" type="button" id="addIncome">${icon('plus', '#0A0A0A', 16)}Add income</button></div>`;
-  const maxv = Math.max(inc, out) || 1;
+  // money in by source
+  const left0 = list.filter((e) => e.type === 'income');
+  const src = []; let rest = left0;
+  INCOME_SRC.forEach(([k, l, c, f]) => { const mine = rest.filter(f); rest = rest.filter((e) => !f(e)); const v = mine.reduce((t, e) => t + (e.amountUSD || 0), 0); if (v) src.push({ k, l, c, v }); });
+  const reg = regularFor(y, m, list);
+  const everyday = list.filter((e) => e.type !== 'income' && e.book !== 'business' && !e.subscriptionId).reduce((t, e) => t + (e.amountUSD || 0), 0);
+  const bizOut = list.filter((e) => e.type !== 'income' && e.book === 'business').reduce((t, e) => t + (e.amountUSD || 0), 0);
+  const free = inc - reg.total;
+  const leftToSpend = free - everyday;
+  const usedPct = free > 0 ? Math.min(100, everyday / free * 100) : 100;
+  const cur = isThisMonth(y, m);
   return `<div class="card cash">
     <div class="row"><div class="card-title">Money in & out</div><button class="link-btn" type="button" id="addIncome" style="padding:0">+ Add income</button></div>
-    <div class="cash-rows">
-      <div class="cash-row"><span class="cash-lbl">${icon('down', 'currentColor', 15)}Money in</span><span class="cash-bar"><span style="width:${inc / maxv * 100}%;background:var(--green)"></span></span><b class="amt-in">${usd(inc)}</b></div>
-      <div class="cash-row"><span class="cash-lbl">${icon('up', 'currentColor', 15)}Money out</span><span class="cash-bar"><span style="width:${out / maxv * 100}%;background:#FF7A2F"></span></span><b>${usd(out)}</b></div>
+    <div class="ff-block">
+      <div class="ff-line"><span>${icon('down', 'currentColor', 15)}Money in</span><b class="amt-in">${usd(inc)}</b></div>
+      ${inc ? `<div class="src-bar">${src.map((x) => `<span style="flex:${x.v};background:${x.c}" title="${x.l}"></span>`).join('')}</div>
+      <div class="src-key">${src.map((x) => `<span><i style="background:${x.c}"></i>${x.l} ${usd(x.v)}</span>`).join('')}</div>` : '<div class="muted" style="font-size:12px">No money in recorded for this month yet.</div>'}
     </div>
-    <div class="cash-left ${left >= 0 ? 'pos' : 'neg'}"><span>${left >= 0 ? 'Left this month' : 'Spent more than came in'}</span><b>${left >= 0 ? '' : '−'}${usd(Math.abs(left))}</b></div>
-    <div class="muted" style="font-size:12px">Money in includes salary, bonus, other income and business profit share.</div>
+    <div class="ff-line minus"><span>${icon('subs', 'currentColor', 15)}Regular payments</span><b>− ${usd(reg.total)}</b></div>
+    ${reg.total ? `<div class="ff-sub muted">${usd(reg.paidUSD)} paid${cur ? ` · ${usd(reg.comingUSD)} still to come` : ''}</div>` : ''}
+    <div class="ff-free">
+      <div class="ff-line"><span>Free to spend</span><b>${free < 0 ? '−' : ''}${usd(Math.abs(free))}</b></div>
+      <div class="ff-bar ${leftToSpend < 0 ? 'over' : usedPct >= 80 ? 'near' : ''}"><span style="width:${usedPct}%"></span></div>
+      <div class="ff-line small"><span class="muted">Everyday spending ${usd(everyday)}</span><span class="muted">${Math.round(free > 0 ? everyday / free * 100 : 0)}%</span></div>
+    </div>
+    <div class="cash-left ${leftToSpend >= 0 ? 'pos' : 'neg'}"><span>${leftToSpend >= 0 ? (cur ? 'Left to spend' : 'Left over') : 'Over by'}</span><b>${leftToSpend >= 0 ? '' : '−'}${usd(Math.abs(leftToSpend))}</b></div>
+    ${bizOut ? `<div class="muted" style="font-size:12px">Business money put in (${usd(bizOut)}) is not counted here.</div>` : ''}
   </div>`;
 }
 function trendCard(y, m) {
@@ -874,10 +986,10 @@ function trendCard(y, m) {
   return `<div class="card trend">
     <div class="row"><div class="card-title">Last 6 months</div>
       <div class="trend-key"><span><i style="background:#FF7A2F"></i>Out</span>${hasInc ? '<span><i style="background:var(--green)"></i>In</span>' : ''}</div></div>
-    <div class="trend-row">${months.map((x) => `<button type="button" class="trend-col ${x.y === y && x.m === m ? 'cur' : ''}" data-goto="${x.y}-${x.m}" aria-label="${monthLabel(x.y, x.m)}">
+    <div class="trend-row">${months.map((x) => `<button type="button" class="trend-col ${x.y === y && x.m === m ? 'cur' : ''}" data-goto="${x.y}-${x.m}" aria-label="${periodLabel(x.y, x.m)}">
       <span class="trend-val">${x.out >= 1000 ? usd0(x.out) : usd(x.out).replace(/\.\d\d$/, '')}</span>
       <span class="trend-bars"><span class="tb out" style="height:${Math.max(3, x.out / max * 100)}%"></span>${hasInc ? `<span class="tb in" style="height:${Math.max(x.inc ? 3 : 0, x.inc / max * 100)}%"></span>` : ''}</span>
-      <span class="trend-lbl">${monthLabel(x.y, x.m).split(' ')[0].slice(0, 3)}</span>
+      <span class="trend-lbl">${periodShort(x.y, x.m)}</span>
     </button>`).join('')}</div>
   </div>`;
 }
@@ -906,6 +1018,7 @@ function phoneHome() {
       ${cardLine(list)}
       ${nextRenewalLine()}
     </div>
+    ${billsDueCard()}
     ${cashflowCard(list, y, m)}
     <div class="card cat-card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Total spent', period: { y, m } })}</div>
     ${budgetsCard(list, y, m)}
@@ -1055,7 +1168,7 @@ function deskHome() {
       <div class="card stat"><div class="label">Spent this month</div><div class="stat-num">${usd(total)}</div>
         ${budget ? `<div class="bar"><span style="width:${Math.min(100, living / budget * 100)}%"></span></div><div class="muted">${Math.round(living / budget * 100)}% of ${usd(budget)} budget · ${left >= 0 ? usd(left) + ' left' : usd(-left) + ' over'}${sum(biz) ? ' · business not counted' : ''}</div>` : ''}${compareLine(y, m, total)}${paceLine(y, m, living)}</div>
       <div class="card stat"><div class="label">In riel</div><div class="stat-num">${riel(total * rate())}</div><div class="muted">${plural(list.length, 'expense', 'expenses')} this month</div>${cardLine(list)}</div>
-      <a class="card stat link-card" href="#subs"><div class="label">Subscriptions</div><div class="stat-num">${usd(subsM)}<span class="per"> /month</span></div><div class="muted">${nextSub ? `${esc(nextSub.name)} renews ${inDays(daysUntil(nextSub.next))}` : 'None added yet'}</div></a>
+      <a class="card stat link-card" href="#subs"><div class="label">Regular payments</div><div class="stat-num">${usd(subsM)}<span class="per"> /month</span></div><div class="muted">${nextSub ? `${esc(nextSub.name)} ${kindOfSub(nextSub) === 'bill' ? 'due' : 'renews'} ${inDays(daysUntil(nextSub.next))}` : 'None added yet'}</div></a>
       <a class="card stat link-card" href="#house"><div class="label">House this month · included</div><div class="stat-num">${usd(sum(house))}</div><div class="muted">All time ${usd(sum(houseAll))}</div></a>
       <a class="card stat link-card" href="#business"><div class="label">Business this month · included</div><div class="stat-num">${usd(sum(biz))}</div><div class="muted">Got back ${usd(received(biz))} this month</div></a>
     </div>
@@ -1064,7 +1177,7 @@ function deskHome() {
         <div class="card cat-card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Total spent', period: { y, m } })}</div>
         <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
       </div>
-      <div class="side-col">${deskQuickAdd()}${budgetsCard(list, y, m)}${cashflowCard(list, y, m)}${trendCard(y, m)}</div>
+      <div class="side-col">${billsDueCard()}${deskQuickAdd()}${cashflowCard(list, y, m)}${budgetsCard(list, y, m)}${trendCard(y, m)}</div>
     </div>`;
 }
 
@@ -1076,7 +1189,7 @@ function historyList() {
   const q = h.q.trim().toLowerCase();
   return state.expenses.filter((e) =>
     (h.book === 'all' || e.book === h.book) &&
-    (h.y === 'all' || sameMonth(e.date, h.y, h.m)) &&
+    (h.y === 'all' || inPeriod(e, h.y, h.m)) &&
     (h.cat === 'all' || e.categoryId === h.cat) &&
     (h.cat === 'all' || !h.sub || h.sub === 'all' || (h.sub === 'none' ? !subName(e) : e.subId === h.sub)) &&
     (!h.pay || h.pay === 'all' || (e.paidWith || 'cash') === h.pay) &&
@@ -1127,11 +1240,12 @@ function historyFilters() {
   const seen = new Set();
   const months = [];
   const pushM = (y, m) => { const k = y + '-' + m; if (!seen.has(k)) { seen.add(k); months.push([y, m]); } };
-  for (let i = 0; i < 12; i++) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); pushM(d.getFullYear(), d.getMonth()); }
-  state.expenses.forEach((e) => pushM(e.date.getFullYear(), e.date.getMonth()));
+  const cp = periodOf(new Date());
+  for (let i = 0; i < 12; i++) { const d = new Date(cp.y, cp.m - i, 1); pushM(d.getFullYear(), d.getMonth()); }
+  state.expenses.forEach((e) => { const p = entryPeriod(e); pushM(p.y, p.m); });
   months.sort((a, b) => (b[0] - a[0]) || (b[1] - a[1]));
   const monthOpts = [`<option value="all" ${h.y === 'all' ? 'selected' : ''}>All time</option>`]
-    .concat(months.map(([y, m]) => `<option value="${y}-${m}" ${y === h.y && m === h.m ? 'selected' : ''}>${monthLabel(y, m)}</option>`));
+    .concat(months.map(([y, m]) => `<option value="${y}-${m}" ${y === h.y && m === h.m ? 'selected' : ''}>${periodLabel(y, m)}</option>`));
   return `
     <label class="search">${icon('search', 'currentColor', 18)}<input id="histQ" aria-label="Search notes" placeholder="Search notes" value="${esc(h.q)}"></label>
     <div class="filters">
@@ -1474,17 +1588,23 @@ async function runImport() {
 function subPills(s) {
   const st = s.status || 'active';
   const cyc = s.cycle === 'yearly' ? 'yearly' : 'monthly';
-  return `<span class="pill cyc-${cyc}">${cyc === 'yearly' ? 'Yearly' : 'Monthly'}</span><span class="pill st-${st}">${st === 'active' ? 'Active' : st === 'paused' ? 'Paused' : 'Cancelled'}</span>`;
+  const k = kindOfSub(s);
+  return `<span class="pill kind-${k}">${kindName(k)}</span><span class="pill cyc-${cyc}">${cyc === 'yearly' ? 'Yearly' : 'Monthly'}</span><span class="pill st-${st}">${st === 'active' ? 'Active' : st === 'paused' ? 'Paused' : 'Cancelled'}</span>`;
 }
 function subRow(s) {
   const c = cat(s.categoryId);
   const d = daysUntil(s.next);
   const st = s.status || 'active';
-  const meta = st === 'active' ? `Renews ${shortDay(s.next)}` : 'No more renewals';
+  const k = kindOfSub(s), li = loanInfo(s);
+  const meta = st !== 'active' ? 'No more renewals'
+    : li && li.left <= 0 ? 'Paid off'
+    : k === 'bill' ? (daysUntil(s.next) <= 0 ? 'Due now · type the amount' : `Due ${shortDay(s.next)} · about`)
+    : `${k === 'subscription' ? 'Renews' : 'Next payment'} ${shortDay(s.next)}`;
+  const loanBar = li ? `<span class="loan-bar"><span style="width:${li.pct}%"></span></span><span class="loan-txt">${li.left <= 0 ? 'Loan paid off' : `${usd0(li.left)} left · ${plural(li.togo, 'payment', 'payments')} to go`}</span>` : '';
   const per = s.cycle === 'yearly' ? `/year · ${usd(subMonthlyUSD(s))}/mo` : '/month';
   return `<button class="exp-row sub-line" type="button" data-sub="${s.id}">
     ${catTile(c, 40, 20, 12)}
-    <span class="grow"><span class="exp-title">${esc(s.name)}</span><span class="exp-sub">${meta}</span><span class="sub-pills in-row">${subPills(s)}</span></span>
+    <span class="grow"><span class="exp-title">${esc(s.name)}</span><span class="exp-sub">${meta}</span>${loanBar}<span class="sub-pills in-row">${subPills(s)}</span></span>
     <span class="sub-pills as-col">${subPills(s)}</span>
     <span class="sub-amt"><b>${s.currency === 'KHR' ? riel(s.amount) : usd(s.amount)}</b><span class="exp-sub">${per}</span>${st === 'active' && d <= 7 ? `<span class="badge">${inDays(d)}</span>` : ''}</span>
   </button>`;
@@ -1499,15 +1619,18 @@ function subsScreen(desk) {
       <div class="row" style="align-items:flex-end">
         <div style="display:flex;flex-direction:column;gap:6px"><div class="label">Per month</div><div class="big-amount" style="font-size:34px">${usd(monthly)}</div><div class="muted">${usd(monthly * 12)} a year</div></div>
         <div style="text-align:right"><div style="font-size:26px;font-weight:700">${act.length}</div><div class="muted">active</div></div>
-      </div></div>`;
-  const empty = !state.subs.length ? `<div class="card empty">${state.subsLoaded ? 'No subscriptions yet. Tap <b>+</b> to add one, like Netflix or iCloud.<br>Each renewal is added to your expenses automatically.' : 'Loading…'}</div>` : '';
+      </div>
+      ${monthly ? `<div class="kind-split">${RKINDS.map(([k, l]) => { const v = act.filter((x) => kindOfSub(x) === k).reduce((t, x) => t + subMonthlyUSD(x), 0); return v ? `<span class="ks-seg kind-${k}" style="flex:${v}" title="${l}"></span>` : ''; }).join('')}</div>
+      <div class="kind-key">${RKINDS.map(([k, l]) => { const v = act.filter((x) => kindOfSub(x) === k).reduce((t, x) => t + subMonthlyUSD(x), 0); return v ? `<span><i class="kind-${k}"></i>${l} ${usd(v)}</span>` : ''; }).join('')}</div>` : ''}
+    </div>`;
+  const empty = !state.subs.length ? `<div class="card empty">${state.subsLoaded ? 'Nothing here yet. Tap <b>+</b> to add rent, a loan, a bill or a subscription like Netflix.' : 'Loading…'}</div>` : '';
   const lists = `
-    ${state.subs.length ? '<div class="sub-cols"><span>Subscription</span><span>Repeats · Status</span><span>Amount</span></div>' : ''}
+    ${state.subs.length ? '<div class="sub-cols"><span>Payment</span><span>Type · Repeats · Status</span><span>Amount</span></div>' : ''}
     ${soon.length ? `<div class="section"><div class="section-title">Due soon</div><div class="list soon">${soon.map(subRow).join('')}</div></div>` : ''}
-    ${later.length ? `<div class="section"><div class="section-head"><span class="section-title" style="padding:0">All subscriptions</span><span class="muted">Sorted by next renewal</span></div><div class="list">${later.map(subRow).join('')}</div></div>` : ''}
+    ${later.length ? `<div class="section"><div class="section-head"><span class="section-title" style="padding:0">All regular payments</span><span class="muted">Sorted by next date</span></div><div class="list">${later.map(subRow).join('')}</div></div>` : ''}
     ${inactive.length ? `<div class="section"><div class="section-title">Paused and cancelled</div><div class="list dim">${inactive.map(subRow).join('')}</div></div>` : ''}
-    ${state.subs.length ? '<div class="muted center">Each renewal is added to your expenses on its billing date.</div>' : ''}`;
-  const head = `<div class="${desk ? 'desk-head' : 'row'}"><h1 class="title" style="margin:0">Subscriptions</h1>
+    ${state.subs.length ? '<div class="muted center">Subscriptions, rent and loans are added to your expenses on their date. Bills remind you to type the amount.</div>' : ''}`;
+  const head = `<div class="${desk ? 'desk-head' : 'row'}"><h1 class="title" style="margin:0">Regular payments</h1>
     <button class="round-btn green" type="button" id="addSub" aria-label="Add subscription">${icon('plus', '#0A0A0A', 20)}</button></div>`;
   if (!desk) return head + summary + empty + lists;
   return `${head}<div class="desk-cols"><div class="col-main">${empty}${lists}</div><div class="side-col">${summary}</div></div>`;
@@ -1515,21 +1638,27 @@ function subsScreen(desk) {
 function subFormScreen() {
   const f = state.subForm;
   const cats = catsFor(f.book);
-  if (!cats.some((c) => c.id === f.categoryId)) f.categoryId = (cats.find((c) => /subscri/i.test(c.name)) || cats.find((c) => /bill/i.test(c.name)) || cats[0] || {}).id;
+  const kindCat = { subscription: /subscri/i, rent: /rent|ជួល/i, loan: /loan|កម្ចី/i, bill: /bill|utilit|electric|ភ្លើង/i };
+  if (!cats.some((c) => c.id === f.categoryId)) f.categoryId = (cats.find((c) => kindCat[f.kind || 'subscription'].test(c.name)) || cats.find((c) => /bill/i.test(c.name)) || cats[0] || {}).id;
+  const k = f.kind || 'subscription';
+  const ph = { subscription: 'e.g. Netflix', rent: 'e.g. House rent', loan: 'e.g. Car loan', bill: 'e.g. Electricity' }[k];
   const seg = (attr, val, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-${attr}="${v}" aria-pressed="${val === v}">${l}</button>`).join('')}</div>`;
   return `<div class="add">
     <div class="add-head">
       <a href="#subs" class="round-btn" aria-label="Close">${icon('close', 'currentColor', 18)}</a>
-      <div class="card-title">${f.id ? 'Edit subscription' : 'New subscription'}</div>
+      <div class="card-title">${f.id ? 'Edit regular payment' : 'New regular payment'}</div>
       ${f.id ? `<button type="button" class="round-btn danger" id="delSub" aria-label="Delete subscription">${icon('trash', 'currentColor', 18)}</button>` : '<span style="width:44px"></span>'}
     </div>
-    <label class="field"><span>Name</span><input id="sName" value="${esc(f.name)}" placeholder="e.g. Netflix" maxlength="40"></label>
+    <div class="field"><span>Type</span><div class="seg kind-seg" role="group">${RKINDS.map(([v, l]) => `<button type="button" data-skind="${v}" aria-pressed="${k === v}">${l}</button>`).join('')}</div></div>
+    <label class="field"><span>Name</span><input id="sName" value="${esc(f.name)}" placeholder="${ph}" maxlength="40"></label>
     <div class="two">
-      <label class="field grow"><span>Amount</span><input id="sAmt" inputmode="decimal" value="${esc(f.amountStr)}" placeholder="${f.currency === 'KHR' ? '0' : '0.00'}"></label>
+      <label class="field grow"><span>${k === 'bill' ? 'Usual amount (estimate)' : k === 'loan' ? 'Payment each time' : 'Amount'}</span><input id="sAmt" inputmode="decimal" value="${esc(f.amountStr)}" placeholder="${f.currency === 'KHR' ? '0' : '0.00'}"></label>
       <div class="field"><span>Currency</span>${seg('scur', f.currency, [['USD', 'USD'], ['KHR', 'Riel']])}</div>
     </div>
+    ${k === 'loan' ? `<label class="field"><span>Amount left to pay today <span class="muted" style="font-weight:400">· the app counts down each payment</span></span><input id="sLoanLeft" inputmode="decimal" value="${esc(f.loanLeftStr || '')}" placeholder="e.g. 4800"></label>` : ''}
+    ${k === 'bill' ? '<div class="muted">On its due date the app reminds you on Home, and you type the real amount. Nothing is added by itself.</div>' : ''}
     <div class="field"><span>Repeats</span>${seg('scycle', f.cycle, [['monthly', 'Monthly'], ['yearly', 'Yearly']])}</div>
-    <label class="field"><span>Next billing date</span><input type="date" id="sDate" value="${f.date}"></label>
+    <label class="field"><span>${k === 'bill' ? 'Next due date' : 'Next payment date'}</span><input type="date" id="sDate" value="${f.date}"></label>
     <div class="two">
       <div class="field grow"><span>Book</span>${seg('sbook', f.book, [['personal', 'Personal'], ['house', 'House']])}</div>
       <label class="field grow"><span>Category</span><select class="select tall" id="sCat">${cats.map((c) => `<option value="${c.id}" ${c.id === f.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
@@ -1540,12 +1669,13 @@ function subFormScreen() {
     <div class="field"><span>Status</span>${seg('sstatus', f.status, [['active', 'Active'], ['paused', 'Paused'], ['cancelled', 'Cancelled']])}</div>
       <div class="muted">Paused or cancelled subscriptions stop adding expenses. Past renewals stay in your history.</div>
     <div class="error" id="subErr" role="alert"></div>
-    <button class="btn" type="button" id="saveSub">${f.id ? 'Save changes' : 'Save subscription'}</button>
+    <button class="btn" type="button" id="saveSub">${f.id ? 'Save changes' : `Save ${kindName(k).toLowerCase()}`}</button>
   </div>`;
 }
 function bindSubForm() {
   const f = state.subForm;
-  const keep = () => { f.name = $('#sName').value; f.amountStr = $('#sAmt').value; f.date = $('#sDate').value || f.date; f.categoryId = $('#sCat').value; };
+  const keep = () => { f.name = $('#sName').value; f.amountStr = $('#sAmt').value; f.date = $('#sDate').value || f.date; f.categoryId = $('#sCat').value; if ($('#sLoanLeft')) f.loanLeftStr = $('#sLoanLeft').value; };
+  $$('[data-skind]').forEach((b) => { b.onclick = () => { keep(); if (f.kind !== b.dataset.skind) { f.kind = b.dataset.skind; f.categoryId = null; } render(); }; });
   $$('[data-scur]').forEach((b) => { b.onclick = () => { keep(); f.currency = b.dataset.scur; render(); }; });
   $$('[data-scycle]').forEach((b) => { b.onclick = () => { keep(); f.cycle = b.dataset.scycle; render(); }; });
   $$('[data-sbook]').forEach((b) => { b.onclick = () => { keep(); f.book = b.dataset.sbook; f.categoryId = null; render(); }; });
@@ -1567,11 +1697,19 @@ function bindSubForm() {
     const next = parseYmd(f.date);
     const data = {
       name: f.name.trim(), amount, currency: f.currency, cycle: f.cycle, nextBillingDate: Timestamp.fromDate(next),
-      anchorDay: next.getDate(), book: f.book, categoryId: f.categoryId, remind: f.remind, status: f.status, paidWith: f.paidWith || 'card', updatedAt: serverTimestamp()
+      anchorDay: next.getDate(), book: f.book, categoryId: f.categoryId, remind: f.remind, status: f.status, paidWith: f.paidWith || 'card', updatedAt: serverTimestamp(),
+      kind: f.kind || 'subscription'
     };
+    if (f.kind === 'loan') {
+      const lv = Number(String(f.loanLeftStr || '').replace(/[^0-9.]/g, '')) || 0;
+      const old = f.id ? state.subs.find((x) => x.id === f.id) : null;
+      data.loanLeft = lv;
+      // a new balance restarts the count from today
+      data.loanSince = old && Number(old.loanLeft) === lv && old.loanSince ? old.loanSince : todayYmd();
+    }
     const p = f.id ? updateDoc(doc(userCol('subscriptions'), f.id), data) : addDoc(userCol('subscriptions'), { ...data, createdAt: serverTimestamp() });
     p.catch((e) => toast('Not saved: ' + (e.code || e.message)));
-    toast(f.id ? 'Subscription updated' : 'Subscription saved');
+    toast(f.id ? 'Updated' : 'Saved');
     if (f.remind && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
     state.subForm = null; location.hash = 'subs';
   };
@@ -1599,6 +1737,16 @@ function noIncomeCats(book) {
 }
 // Big amount shrinks as it gets longer so it stays on one line next to USD/Riel
 const amtSize = (t) => (t.length <= 6 ? 48 : t.length <= 9 ? 38 : t.length <= 12 ? 30 : 24);
+// Salary / bonus: which pay month it counts for (auto, or switched by hand)
+function countsFor(f) {
+  if (payStart() === 1 || !(f.categoryId === 'p-salary' || f.categoryId === 'p-bonus')) return '';
+  const d = parseYmd(f.date || todayYmd());
+  const auto = autoPeriod(d, true);
+  const p = f.forPeriod ? (() => { const [y, m] = f.forPeriod.split('-').map(Number); return { y, m }; })() : auto;
+  const own = periodOf(d), nx = (() => { const n = new Date(own.y, own.m + 1, 1); return { y: n.getFullYear(), m: n.getMonth() }; })();
+  const other = (p.y === own.y && p.m === own.m) ? nx : own;
+  return `<div class="counts-for">${icon('cal', 'currentColor', 14)}<span>Counts for <b>${periodLabel(p.y, p.m)}</b></span><button type="button" class="link-btn" id="cfSwap" data-p="${other.y}-${other.m}" style="padding:0 4px">Use ${periodLabel(other.y, other.m)}</button></div>`;
+}
 function addScreen() {
   const f = state.form;
   if (!f.kind) f.kind = kindOf(f.categoryId);
@@ -1652,6 +1800,7 @@ function addScreen() {
     ${kindSwitch(f.kind, 'kind')}
     <div class="amount-box">
       ${inc && f.categoryId ? `<div class="in-label">Money in · ${esc(cat(f.categoryId).name)}</div>` : ''}
+      ${countsFor(f)}
       <div class="amount-line">
         <div class="add-amount ${inc ? 'amt-in' : ''}" id="amt" style="font-size:${amtSize(fmtAmountStr(f.amountStr, f.currency))}px">${fmtAmountStr(f.amountStr, f.currency)}</div>
         <div class="seg small cur-seg" role="group" aria-label="Currency">
@@ -1813,6 +1962,7 @@ function bindAdd() {
   bindCatHold();
   $$('[data-cat]').forEach((b) => { b.onclick = () => { if (state.holdDropped) { state.holdDropped = false; return; } if (f.categoryId !== b.dataset.cat) f.subId = null; f.categoryId = b.dataset.cat; state.subAdding = false; state.allCats = false; render(); }; });
   const ac = $('#allCats'); if (ac) ac.onclick = () => { state.allCats = !state.allCats; render(); };
+  const cf = $('#cfSwap'); if (cf) cf.onclick = () => { const d = parseYmd(f.date || todayYmd()); const a = autoPeriod(d, true); f.forPeriod = cf.dataset.p === `${a.y}-${a.m}` ? null : cf.dataset.p; render(); };
   $$('[data-sub]').forEach((b) => { b.onclick = () => { f.subId = b.dataset.sub || null; render(); }; });
   const sa = $('#subAdd'); if (sa) sa.onclick = () => { state.subAdding = true; render(); setTimeout(() => $('#subNew') && $('#subNew').focus()); };
   const addSub = () => {
@@ -1829,7 +1979,7 @@ function bindAdd() {
   const sn = $('#subNew'); if (sn) sn.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); addSub(); } else if (ev.key === 'Escape') { state.subAdding = false; render(); } };
   $$('[data-pay]').forEach((b) => { b.onclick = () => { f.paidWith = b.dataset.pay; render(); }; });
   attachNoteSuggest($('#note'), $('#noteSugs'), () => f.categoryId, (v) => { f.note = v; });
-  $('#date').onchange = (e) => { if (e.target.value) { f.date = e.target.value; $('#dateLbl').textContent = shortDay(parseYmd(f.date)); } };
+  $('#date').onchange = (e) => { if (e.target.value) { f.date = e.target.value; f.forPeriod = null; $('#dateLbl').textContent = shortDay(parseYmd(f.date)); if ($('.counts-for')) { f.note = $('#note').value; render(); } } };
   // Open the calendar on click/tap everywhere (desktop browsers otherwise only open it from a tiny icon)
   $('#date').onclick = (e) => { try { e.target.showPicker(); } catch (err) {} };
   $('#saveBtn').onclick = submitAdd;
@@ -1899,6 +2049,8 @@ function settingsScreen() {
         <div class="list-row"><span class="grow">Main currency</span><span class="val">USD $</span></div>
         <label class="list-row"><span class="grow">Riel rate <span class="muted">(៛ for $1)</span></span><input class="inline-input" id="setRate" inputmode="numeric" value="${Number(s.rielRate)}"></label>
         <label class="list-row"><span class="grow">Monthly budget <span class="muted">($, Personal + House)</span></span><input class="inline-input" id="setBudget" inputmode="decimal" value="${Number(s.monthlyBudget)}"></label>
+        <label class="list-row"><span class="grow">Month starts on day<span class="muted" style="display:block;font-size:12px;font-weight:400">Your payday. ${payStart() === 1 ? 'Months run 1st to end of month.' : `Now: ${periodLabel(periodOf(new Date()).y, periodOf(new Date()).m)}`}</span></span>
+          <select class="select inline-select" id="setStart" aria-label="Month starts on day">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}" ${payStart() === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
       </div>
       <div class="muted" style="padding:0 4px">Changing the rate only affects new expenses. Old ones keep the rate they were saved with.</div></div>
     <div class="section"><div class="section-title">Categories</div>
@@ -1953,6 +2105,7 @@ function bindSettings() {
   };
   num($('#setRate'), 'rielRate', 1000, 10000);
   num($('#setBudget'), 'monthlyBudget', 0, 1000000);
+  const ss = $('#setStart'); if (ss) ss.onchange = () => { saveSettings({ monthStart: Number(ss.value) }); render(); toast(Number(ss.value) === 1 ? 'Months now run 1st to end of month' : 'Pay month saved'); };
   $$('[data-catbook]').forEach((a) => { a.onclick = () => { state.catBook = a.dataset.catbook; state.newCat = null; state.editCat = null; }; });
   $('#setImport').onclick = () => { state.impBack = 'settings'; };
   $('#expBtn').onclick = async () => {
@@ -2239,7 +2392,7 @@ const TABS = [
   { id: 'history', label: 'History', icon: 'history' },
   { id: 'house', label: 'House', icon: 'house' },
   { id: 'business', label: 'Business', icon: 'business' },
-  { id: 'subs', label: 'Subscriptions', icon: 'subs' },
+  { id: 'subs', label: 'Regular', icon: 'subs' },
   { id: 'settings', label: 'Settings', icon: 'settings' }
 ];
 const PARENT = { import: 'house', categories: 'settings', sub: 'subs', subedit: 'subs' };
@@ -2257,6 +2410,11 @@ function currentRoute() {
 function render() {
   if (state.dragging) { state.renderPending = true; return; }
   if (!state.user) return;
+  // start on the current pay month (and again whenever the start day changes)
+  if (!state.month || state.monthFor !== payStart()) {
+    const p = periodOf(new Date());
+    state.month = { ...p }; state.hist = { ...state.hist, y: p.y, m: p.m }; state.monthFor = payStart();
+  }
   const r = currentRoute();
   const desk = isDesk();
   addKeyHandler = null;
@@ -2414,6 +2572,13 @@ function bind(r, tab, desk) {
   $$('[data-month]').forEach((b) => { b.onclick = () => { shiftMonth(state.month, Number(b.dataset.month.split(':')[1])); render(); }; });
   bindEditLinks(tab);
   bindCharts();
+  $$('[data-billpay]').forEach((b) => { b.onclick = () => {
+    const sb = state.subs.find((x) => x.id === b.dataset.billpay); if (!sb) return;
+    openAdd(sb.book || 'personal', sb.categoryId, 'expense');
+    state.form.note = sb.name; state.form.billFor = sb.id; state.form.paidWith = sb.paidWith || state.form.paidWith; state.form.currency = sb.currency || 'USD';
+    render();
+  }; });
+  $$('[data-billskip]').forEach((b) => { b.onclick = () => { advanceBill(b.dataset.billskip); toast('Skipped until next time'); }; });
   const ai = $('#addIncome'); if (ai) ai.onclick = () => openAdd('personal', null, 'income');
   $$('[data-goto]').forEach((b) => { b.onclick = () => { const [yy, mm] = b.dataset.goto.split('-').map(Number); state.month = { y: yy, m: mm }; render(); window.scrollTo(0, 0); }; });
   $$('[data-catlink]').forEach((b) => { b.onclick = () => {
