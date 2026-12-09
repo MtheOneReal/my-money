@@ -1,14 +1,14 @@
 # Setup — Phase 1 (about 15 minutes)
 
 You'll do 6 short steps: 4 in Firebase, 1 on GitHub, then a test.
-Your app link will be: **https://mtheonereal.github.io/personal-expense-app/**
+Your app link will be: **https://mtheonereal.github.io/my-money/**
 
 ---
 
 ## Step 1 — Create a new Firebase project
 1. Go to **console.firebase.google.com** and sign in.
 2. Click **Create a project** (or **Add project**).
-3. Name: `personal-expense-app` → Continue.
+3. Name: `my-money` → Continue.
 4. Google Analytics: **turn it off** (not needed) → **Create project**.
 5. Stay on the free **Spark** plan. Don't upgrade.
 
@@ -37,7 +37,7 @@ These values are safe to be public. Your data is protected by your login and the
 ## Step 5 — Turn on GitHub Pages
 1. In this repo: **Settings** → **Pages** (left menu).
 2. Source: **Deploy from a branch**. Branch: **main** and **/ (root)** → **Save**.
-3. Wait 1–2 minutes, then refresh the page. It will show "Your site is live at https://mtheonereal.github.io/personal-expense-app/".
+3. Wait 1–2 minutes, then refresh the page. It will show "Your site is live at https://mtheonereal.github.io/my-money/".
 
 ## Step 6 — Test it
 1. Open the link on your **Mac or phone** → tap **First time? Create account** → enter your email and a password → **Create account**.

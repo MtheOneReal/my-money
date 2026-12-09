@@ -1,9 +1,9 @@
-# personal-expense-app
+# My Money (my-money)
 
 My personal expense app: personal spending, my homeland house, my own money in the suits business (put in vs got back), and subscriptions.
 Works on phone and PC. Plain HTML/CSS/JavaScript (no build step), data in Firebase, hosted on GitHub Pages.
 
-- **App:** https://mtheonereal.github.io/personal-expense-app/
+- **App:** https://mtheonereal.github.io/my-money/
 - **First-time setup:** see [SETUP.md](SETUP.md)
 - **What we're building:** see [BUILD_BRIEF.md](BUILD_BRIEF.md)
 
