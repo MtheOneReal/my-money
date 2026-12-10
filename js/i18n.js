@@ -28,6 +28,7 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'Billed through': 'បង់តាម', 'App Store': 'App Store', 'Play Store': 'Play Store', 'Website': 'គេហទំព័រ', 'Not set': 'មិនទាន់កំណត់', "Manage or cancel on the company's own website.": 'គ្រប់គ្រង ឬបោះបង់នៅលើគេហទំព័ររបស់ក្រុមហ៊ុន។',
 
   // Paid from, payback forecast, business cash
   'Paid from': 'បង់ពី', 'Personal money': 'លុយផ្ទាល់ខ្លួន', 'Business money': 'លុយអាជីវកម្ម', 'personal money': 'លុយផ្ទាល់ខ្លួន', 'business money': 'លុយអាជីវកម្ម',
@@ -236,6 +237,7 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^Manage or cancel in (App Store|Play Store) ↗$/, (m) => `គ្រប់គ្រង ឬបោះបង់នៅ ${m[1]} ↗`],
   [/^If every month is like your best \((\$[\d,]+)\)$/, (m) => `បើរៀងរាល់ខែដូចខែល្អបំផុត (${m[1]})`],
   [/^If every month is like your lowest \((\$[\d,]+)\)$/, (m) => `បើរៀងរាល់ខែដូចខែទាបបំផុត (${m[1]})`],
   [/^Early estimate$/, () => 'ការប៉ាន់ស្មានដំបូង'],

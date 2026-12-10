@@ -788,3 +788,23 @@ tr.h-lift > td:last-child { border-radius: 0 12px 12px 0; }
 .pf-range { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
 .pf-range > div { display: flex; align-items: center; gap: 8px; }
 .pf-range b { font-size: 13px; white-space: nowrap; }
+
+/* Billed through (App Store / Play Store / Website) */
+.pill svg { margin-right: 5px; flex-shrink: 0; }
+.pill.via-apple { background: rgba(10, 10, 10, 0.08); color: #1C1C1E; }
+.pill.via-google { background: rgba(52, 168, 83, 0.14); color: #1E7B3A; }
+.pill.via-web { background: rgba(41, 121, 255, 0.12); color: #1D5FD6; }
+.pill.via-unset { background: transparent; border: 1px dashed var(--track); color: var(--text-2); font-weight: 500; }
+[data-theme="dark"] .pill.via-apple { background: rgba(255, 255, 255, 0.12); color: #F2F2F7; }
+[data-theme="dark"] .pill.via-google { color: #6FD893; }
+[data-theme="dark"] .pill.via-web { color: #7FB0FF; }
+.via-col { display: none; width: 130px; flex-shrink: 0; }
+.via-seg button { padding: 0 6px; }
+.manage-link { font-size: 13px; margin-top: 6px; display: inline-block; }
+.sub-pills.in-row .pill.via-unset { display: none; }
+@media (min-width: 900px) {
+  .via-col.as-col { display: flex; }
+  .sub-cols .vc { width: 130px; flex: none !important; }
+}
+.subs-desk { display: flex; flex-direction: column; gap: 20px; max-width: 1200px; }
+.sub-line .exp-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
