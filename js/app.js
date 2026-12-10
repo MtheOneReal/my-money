@@ -523,15 +523,15 @@ function addCycle(d, cycle, anchorDay) {
 }
 // Regular payment kinds: subscription (default), rent, loan, bill (a bill's amount changes, so you type it each time)
 // Where a subscription is billed, so you know where to manage or cancel it
-const VIA = [['apple', 'App Store'], ['google', 'Play Store'], ['web', 'Website']];
+const VIA = [['apple', 'App Store'], ['google', 'Play Store'], ['web', 'Website'], ['bank', 'Bank']];
 const VIA_MANAGE = { apple: 'https://apps.apple.com/account/subscriptions', google: 'https://play.google.com/store/account/subscriptions' };
 function viaPill(s) {
-  if (kindOfSub(s) !== 'subscription') return '<span class="via-none"></span>';
   const v = VIA.find((x) => x[0] === s.via);
   if (!v) return '<span class="pill via-unset">Not set</span>';
   const ic = { apple: '<path d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.7 0 0-2.5-1-2.5-3.6zM14.2 5.6c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.1 1.8-1 2.9 1.1.1 2.2-.6 2.8-1.4z" fill="currentColor" stroke="none"/>',
     google: '<path d="M5 3.5l11 8.5-11 8.5z" stroke-linejoin="round"/><path d="M5 3.5l8.5 8.5M5 20.5l8.5-8.5"/>',
-    web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>' }[v[0]];
+    web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
+    bank: '<path d="M3 9.5L12 4l9 5.5M5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20.5h18" stroke-linejoin="round"/>' }[v[0]];
   return `<span class="pill via-${v[0]}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${ic}</svg>${v[1]}</span>`;
 }
 const RKINDS = [['subscription', 'Subscription'], ['rent', 'Rent'], ['loan', 'Loan'], ['bill', 'Bill']];
@@ -1697,7 +1697,7 @@ function subRow(s) {
   const per = s.cycle === 'yearly' ? `/year · ${usd(subMonthlyUSD(s))}/mo` : '/month';
   return `<button class="exp-row sub-line" type="button" data-sub="${s.id}">
     ${catTile(c, 40, 20, 12)}
-    <span class="grow"><span class="exp-title">${esc(s.name)}</span><span class="exp-sub">${meta}</span>${loanBar}<span class="sub-pills in-row">${k === 'subscription' ? viaPill(s) : ''}${subPills(s)}</span></span>
+    <span class="grow"><span class="exp-title">${esc(s.name)}</span><span class="exp-sub">${meta}</span>${loanBar}<span class="sub-pills in-row">${viaPill(s)}${subPills(s)}</span></span>
     <span class="via-col as-col">${viaPill(s)}</span>
     <span class="sub-pills as-col">${subPills(s)}</span>
     <span class="sub-amt"><b>${s.currency === 'KHR' ? riel(s.amount) : usd(s.amount)}</b><span class="exp-sub">${per}</span>${st === 'active' && d <= 7 ? `<span class="badge">${inDays(d)}</span>` : ''}</span>
@@ -1749,8 +1749,8 @@ function subFormScreen() {
     </div>
     <div class="field"><span>Type</span><div class="seg kind-seg" role="group">${RKINDS.map(([v, l]) => `<button type="button" data-skind="${v}" aria-pressed="${k === v}">${l}</button>`).join('')}</div></div>
     <label class="field"><span>Name</span><input id="sName" value="${esc(f.name)}" placeholder="${ph}" maxlength="40"></label>
-    ${k === 'subscription' ? `<div class="field"><span>Billed through</span><div class="seg via-seg" role="group" aria-label="Billed through">${VIA.map(([v, l]) => `<button type="button" data-svia="${v}" aria-pressed="${f.via === v}">${l}</button>`).join('')}</div>
-      ${VIA_MANAGE[f.via] ? `<a class="link-btn manage-link" href="${VIA_MANAGE[f.via]}" target="_blank" rel="noopener" style="padding:0">Manage or cancel in ${f.via === 'apple' ? 'App Store' : 'Play Store'} ↗</a>` : f.via === 'web' ? '<span class="muted" style="font-size:12px">Manage or cancel on the company\'s own website.</span>' : ''}</div>` : ''}
+    ${`<div class="field"><span>Billed through</span><div class="seg via-seg" role="group" aria-label="Billed through">${VIA.map(([v, l]) => `<button type="button" data-svia="${v}" aria-pressed="${f.via === v}">${l}</button>`).join('')}</div>
+      ${VIA_MANAGE[f.via] ? `<a class="link-btn manage-link" href="${VIA_MANAGE[f.via]}" target="_blank" rel="noopener" style="padding:0">Manage or cancel in ${f.via === 'apple' ? 'App Store' : 'Play Store'} ↗</a>` : f.via === 'web' ? '<span class="muted" style="font-size:12px">Manage or cancel on the company\'s own website.</span>' : ''}</div>`}
     <div class="two">
       <label class="field grow"><span>${k === 'bill' ? 'Usual amount (estimate)' : k === 'loan' ? 'Payment each time' : 'Amount'}</span><input id="sAmt" inputmode="decimal" value="${esc(f.amountStr)}" placeholder="${f.currency === 'KHR' ? '0' : '0.00'}"></label>
       <div class="field"><span>Currency</span>${seg('scur', f.currency, [['USD', 'USD'], ['KHR', 'Riel']])}</div>
@@ -1800,7 +1800,7 @@ function bindSubForm() {
       name: f.name.trim(), amount, currency: f.currency, cycle: f.cycle, nextBillingDate: Timestamp.fromDate(next),
       anchorDay: next.getDate(), book: f.book, categoryId: f.categoryId, remind: f.remind, status: f.status, paidWith: f.paidWith || 'card', updatedAt: serverTimestamp(),
       kind: f.kind || 'subscription',
-      via: (f.kind || 'subscription') === 'subscription' ? (f.via || null) : null
+      via: f.via || null
     };
     if (f.kind === 'loan') {
       const lv = Number(String(f.loanLeftStr || '').replace(/[^0-9.]/g, '')) || 0;

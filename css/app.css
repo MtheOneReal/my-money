@@ -808,3 +808,5 @@ tr.h-lift > td:last-child { border-radius: 0 12px 12px 0; }
 }
 .subs-desk { display: flex; flex-direction: column; gap: 20px; max-width: 1200px; }
 .sub-line .exp-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill.via-bank { background: rgba(20, 150, 140, 0.14); color: #0E7A72; }
+[data-theme="dark"] .pill.via-bank { color: #5FD4C9; }
