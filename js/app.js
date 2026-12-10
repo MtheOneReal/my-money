@@ -1704,11 +1704,14 @@ function subRow(s) {
   </button>`;
 }
 function subsScreen(desk) {
-  const act = activeSubs();
+  // your dragged order first; anything without one (newly added) follows by next date
+  const byOrder = (a, b) => (a.order || 1e9) - (b.order || 1e9) || a.next - b.next;
+  const custom = state.subs.some((x) => x.order);
+  const act = activeSubs().slice().sort(byOrder);
   const monthly = act.reduce((s, x) => s + subMonthlyUSD(x), 0);
   const soon = act.filter((s) => daysUntil(s.next) <= 7);
   const later = act.filter((s) => daysUntil(s.next) > 7);
-  const inactive = state.subs.filter((s) => (s.status || 'active') !== 'active');
+  const inactive = state.subs.filter((s) => (s.status || 'active') !== 'active').sort(byOrder);
   const summary = `<div class="card">
       <div class="row" style="align-items:flex-end">
         <div style="display:flex;flex-direction:column;gap:6px"><div class="label">Per month</div><div class="big-amount" style="font-size:34px">${usd(monthly)}</div><div class="muted">${usd(monthly * 12)} a year</div></div>
@@ -1720,9 +1723,9 @@ function subsScreen(desk) {
   const empty = !state.subs.length ? `<div class="card empty">${state.subsLoaded ? 'Nothing here yet. Tap <b>+</b> to add rent, a loan, a bill or a subscription like Netflix.' : 'Loading…'}</div>` : '';
   const lists = `
     ${state.subs.length ? '<div class="sub-cols"><span>Payment</span><span class="vc">Billed through</span><span>Type · Repeats · Status</span><span>Amount</span></div>' : ''}
-    ${soon.length ? `<div class="section"><div class="section-title">Due soon</div><div class="list soon">${soon.map(subRow).join('')}</div></div>` : ''}
-    ${later.length ? `<div class="section"><div class="section-head"><span class="section-title" style="padding:0">All regular payments</span><span class="muted">Sorted by next date</span></div><div class="list">${later.map(subRow).join('')}</div></div>` : ''}
-    ${inactive.length ? `<div class="section"><div class="section-title">Paused and cancelled</div><div class="list dim">${inactive.map(subRow).join('')}</div></div>` : ''}
+    ${soon.length ? `<div class="section"><div class="section-title">Due soon</div><div class="list soon" data-subgroup="soon">${soon.map(subRow).join('')}</div></div>` : ''}
+    ${later.length ? `<div class="section"><div class="section-head"><span class="section-title" style="padding:0">All regular payments</span>${custom ? '<button type="button" class="link-btn" id="subSortDate" style="padding:0;font-size:13px">Your order · Sort by date</button>' : '<span class="muted">Sorted by next date · hold to move</span>'}</div><div class="list" data-subgroup="later">${later.map(subRow).join('')}</div></div>` : ''}
+    ${inactive.length ? `<div class="section"><div class="section-title">Paused and cancelled</div><div class="list dim" data-subgroup="off">${inactive.map(subRow).join('')}</div></div>` : ''}
     ${state.subs.length ? '<div class="muted center">Subscriptions, rent and loans are added to your expenses on their date. Bills remind you to type the amount.</div>' : ''}`;
   const head = `<div class="${desk ? 'desk-head' : 'row'}"><h1 class="title" style="margin:0">Regular payments</h1>
     <button class="round-btn green" type="button" id="addSub" aria-label="Add subscription">${icon('plus', '#0A0A0A', 20)}</button></div>`;
@@ -2604,6 +2607,13 @@ function bindHistDrag() {
       const day = row.dataset.day;
       const rows = $$(`[data-day="${day}"][data-edit]`);
       if (rows.length < 2) return;
+      holdDrag(ev, row, rows, (ids) => { saveDayOrder(day, ids); toast('Order saved'); });
+    };
+    row.oncontextmenu = (e) => { if (state.settings.histDrag !== false) e.preventDefault(); };
+  });
+}
+// Shared press-and-hold drag for list rows (History and Regular): mouse drags on move, touch after a short hold
+function holdDrag(ev, row, rows, onSave) {
       const sx = ev.clientX, sy = ev.clientY;
       let timer = 0, lastEv = ev, raf = 0, from, to, tops, hts, startY;
       const pageY = (e) => e.clientY + window.scrollY;
@@ -2636,9 +2646,9 @@ function bindHistDrag() {
           rows.forEach((r) => { r.classList.remove('h-shift', 'h-lift', 'snap'); r.style.transform = ''; });
           state.dragging = false;
           if (to !== from) {
-            const ids = rows.map((r) => r.dataset.edit); const [m] = ids.splice(from, 1); ids.splice(to, 0, m);
+            const ids = rows.map((r) => r.dataset.edit || r.dataset.sub); const [m] = ids.splice(from, 1); ids.splice(to, 0, m);
             if (to > from) rows[to].after(row); else rows[to].before(row);
-            saveDayOrder(day, ids); toast('Order saved');
+            onSave(ids);
           }
           if (state.renderPending) { state.renderPending = false; render(); }
         }, 170);
@@ -2657,9 +2667,32 @@ function bindHistDrag() {
       if (ev.pointerType === 'mouse') ev.preventDefault(); // no text selection while dragging with a mouse
       timer = setTimeout(start, 450);
       window.addEventListener('pointermove', wait); window.addEventListener('pointerup', stopWait); window.addEventListener('pointercancel', stopWait);
-    };
-    row.oncontextmenu = (e) => { if (state.settings.histDrag !== false) e.preventDefault(); };
+}
+// Regular: drag a payment within its group; the order is saved for every payment so it stays put
+function bindSubDrag() {
+  $$('.list[data-subgroup]').forEach((list) => {
+    const rows = [...list.querySelectorAll('[data-sub]')];
+    if (rows.length < 2) return;
+    rows.forEach((row) => {
+      row.onpointerdown = (ev) => {
+        if (ev.button !== undefined && ev.button !== 0) return;
+        holdDrag(ev, row, rows, (ids) => {
+          const all = [];
+          $$('.list[data-subgroup]').forEach((l) => { const g = l === list ? ids : [...l.querySelectorAll('[data-sub]')].map((r) => r.dataset.sub); all.push(...g); });
+          const b = writeBatch(db);
+          all.forEach((id, i) => { const x = state.subs.find((y) => y.id === id); if (x) x.order = i + 1; b.update(doc(userCol('subscriptions'), id), { order: i + 1 }); });
+          b.commit().then(() => toast('Order saved')).catch((e) => toast('Not saved: ' + (e.code || e.message)));
+        });
+      };
+      row.oncontextmenu = (e) => e.preventDefault();
+    });
   });
+}
+function resetSubOrder() {
+  const b = writeBatch(db);
+  state.subs.forEach((x) => { if (x.order) { x.order = null; b.update(doc(userCol('subscriptions'), x.id), { order: null }); } });
+  b.commit().then(() => toast('Sorted by next date')).catch((e) => toast('Not saved: ' + (e.code || e.message)));
+  render();
 }
 function bindEditLinks(tab) {
   if (tab === 'history') setTimeout(bindHistDrag);
@@ -2731,7 +2764,9 @@ function bind(r, tab, desk) {
   }
   if (tab === 'subs') {
     $('#addSub').onclick = () => { state.subForm = null; location.hash = 'sub'; };
-    $$('[data-sub]').forEach((el) => { el.onclick = () => { state.subForm = null; location.hash = 'sub/' + el.dataset.sub; }; });
+    $$('[data-sub]').forEach((el) => { el.onclick = () => { if (state.holdDropped) return; state.subForm = null; location.hash = 'sub/' + el.dataset.sub; }; });
+    const so = $('#subSortDate'); if (so) so.onclick = resetSubOrder;
+    setTimeout(bindSubDrag);
   }
   if (tab === 'settings') bindSettings();
 }
