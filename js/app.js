@@ -62,7 +62,7 @@ function shortDay(d) {
   if (diff === -1) return 'Tomorrow';
   return fmtDay(d);
 }
-const PAY = [['cash', 'Cash'], ['bank', 'Bank'], ['card', 'Credit card']];
+const PAY = [['bank', 'Bank'], ['cash', 'Cash'], ['card', 'Credit card']];
 const payLabel = (v) => (PAY.find((p) => p[0] === v) || PAY[0])[1];
 function addedLabel(ms) {
   const d = new Date(ms);
@@ -456,11 +456,11 @@ function saveExpense(f) {
   const data = {
     book: f.book, date: Timestamp.fromDate(parseYmd(f.date)), amount, currency: f.currency,
     rateUsed: rate(), amountUSD: toUSD(amount, f.currency), forPeriod: f.forPeriod || null, categoryId: f.categoryId, subId: (f.subId && subsOf(f.categoryId).some((x) => x.id === f.subId)) ? f.subId : null, note: (f.note || '').trim(),
-    type: isIncomeCat(f.categoryId) ? 'income' : 'expense', paidWith: f.paidWith || 'cash', updatedAt: serverTimestamp(),
+    type: isIncomeCat(f.categoryId) ? 'income' : 'expense', paidWith: f.paidWith || 'bank', updatedAt: serverTimestamp(),
     from: f.book === 'business' && !isIncomeCat(f.categoryId) ? (f.from || 'personal') : null
   };
   if (!isIncomeCat(f.categoryId)) state.lastCat[f.book] = f.categoryId;
-  state.lastPay = f.paidWith || 'cash';
+  state.lastPay = f.paidWith || 'bank';
   let p;
   if (f.id) {
     const old = state.expenses.find((x) => x.id === f.id);
@@ -509,7 +509,7 @@ function newForm(book = 'personal', id = null, kind = 'expense') {
     const e = state.expenses.find((x) => x.id === id);
     if (e) return { id, kind: kindOf(e.categoryId), book: e.book, amountStr: e.currency === 'KHR' ? String(Math.round(e.amount)) : Number(e.amount).toFixed(2).replace(/\.00$/, ''), currency: e.currency || 'USD', categoryId: e.categoryId, subId: e.subId || null, forPeriod: e.forPeriod || null, note: e.note || '', date: ymd(e.date), paidWith: e.paidWith || 'cash', from: e.from || 'personal' };
   }
-  return { id: null, kind, book, amountStr: '', categoryId: firstOfKind(book, kind), currency: 'USD', note: '', date: todayYmd(), paidWith: state.lastPay || 'cash', from: bizCash() > 0 ? 'business' : 'personal' };
+  return { id: null, kind, book, amountStr: '', categoryId: firstOfKind(book, kind), currency: 'USD', note: '', date: todayYmd(), paidWith: state.lastPay || 'bank', from: bizCash() > 0 ? 'business' : 'personal' };
 }
 
 // =====================================================================
@@ -612,7 +612,7 @@ function newSubForm(id = null) {
   }
   const bills = catsFor('personal').find((c) => c.id === 'p-subs') || catsFor('personal').find((c) => c.id === 'p-bills') || catsFor('personal')[0] || {};
   const d = new Date(); d.setMonth(d.getMonth() + 1);
-  return { id: null, name: '', amountStr: '', currency: 'USD', cycle: 'monthly', date: ymd(d), book: 'personal', categoryId: bills.id, remind: true, status: 'active', paidWith: 'card', kind: state.newSubKind || 'subscription', via: 'bank', loanLeftStr: '' };
+  return { id: null, name: '', amountStr: '', currency: 'USD', cycle: 'monthly', date: ymd(d), book: 'personal', categoryId: bills.id, remind: true, status: 'active', paidWith: 'bank', kind: state.newSubKind || 'subscription', via: 'bank', loanLeftStr: '' };
 }
 
 // =====================================================================
@@ -1090,7 +1090,7 @@ function deskQuickAdd() {
         ${state.qSubAdding ? `<span class="chip-add"><input id="qSubNew" maxlength="24" placeholder="e.g. Breakfast" aria-label="New sub category"><button type="button" class="chip sel" id="qSubOk" aria-label="Add">${icon('check', 'currentColor', 14)}</button></span>`
           : `<button type="button" class="chip ghost" id="qSubAdd">+ ${subs.length ? 'New' : 'Add sub category'}</button>`}
       </div></div>` : '';
-  const pay = f.paidWith || state.lastPay || 'cash';
+  const pay = f.paidWith || state.lastPay || 'bank';
   return `<form class="card quick" id="quickForm" novalidate>
     <div class="row"><div class="card-title">Quick add</div>
       <div class="seg small" role="group" aria-label="Book">
@@ -1149,7 +1149,7 @@ function bindQuick() {
     const amount = Number(String($('#qAmt').value).replace(/[^0-9.]/g, ''));
     if (!amount || amount <= 0) { $('#qErr').textContent = 'Type an amount first.'; $('#qAmt').focus(); return; }
     if (!f.categoryId) { $('#qErr').textContent = 'Add an income category first (Settings → Categories).'; return; }
-    saveExpense({ id: null, book: f.book, amount, currency: f.currency, categoryId: f.categoryId, subId: f.subId, note: $('#qNote').value, date: f.date, from: f.from || (bizCash() > 0 ? 'business' : 'personal'), paidWith: f.kind === 'income' ? 'cash' : (f.paidWith || state.lastPay || 'cash') });
+    saveExpense({ id: null, book: f.book, amount, currency: f.currency, categoryId: f.categoryId, subId: f.subId, note: $('#qNote').value, date: f.date, from: f.from || (bizCash() > 0 ? 'business' : 'personal'), paidWith: f.kind === 'income' ? 'cash' : (f.paidWith || state.lastPay || 'bank') });
     f.amt = ''; f.note = ''; f.subId = null;
     $('#qAmt').value = ''; $('#qNote').value = ''; $('#qErr').textContent = '';
     $('#qAmt').focus();
@@ -1798,7 +1798,7 @@ function bindSubForm() {
     const next = parseYmd(f.date);
     const data = {
       name: f.name.trim(), amount, currency: f.currency, cycle: f.cycle, nextBillingDate: Timestamp.fromDate(next),
-      anchorDay: next.getDate(), book: f.book, categoryId: f.categoryId, remind: f.remind, status: f.status, paidWith: f.paidWith || 'card', updatedAt: serverTimestamp(),
+      anchorDay: next.getDate(), book: f.book, categoryId: f.categoryId, remind: f.remind, status: f.status, paidWith: f.paidWith || 'bank', updatedAt: serverTimestamp(),
       kind: f.kind || 'subscription',
       via: f.via || null
     };
@@ -1917,7 +1917,7 @@ function addScreen() {
         </div>
       </div>
     </div>
-    ${inc ? '' : `<div class="pay-row"><span class="pay-lbl">Paid with</span><div class="seg small" role="group" aria-label="Paid with">${PAY.map(([v, l]) => `<button type="button" data-pay="${v}" aria-pressed="${(f.paidWith || 'cash') === v}">${l}</button>`).join('')}</div></div>`}
+    ${inc ? '' : `<div class="pay-row"><span class="pay-lbl">Paid with</span><div class="seg small" role="group" aria-label="Paid with">${PAY.map(([v, l]) => `<button type="button" data-pay="${v}" aria-pressed="${(f.paidWith || 'bank') === v}">${l}</button>`).join('')}</div></div>`}
     ${!inc && f.book === 'business' ? fromRow(f.from, 'from') : ''}
     ${catBtns}
     ${subRow}
