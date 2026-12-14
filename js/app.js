@@ -523,7 +523,7 @@ function addCycle(d, cycle, anchorDay) {
 }
 // Regular payment kinds: subscription (default), rent, loan, bill (a bill's amount changes, so you type it each time)
 // Where a subscription is billed, so you know where to manage or cancel it
-const VIA = [['apple', 'App Store'], ['google', 'Play Store'], ['web', 'Website'], ['bank', 'Bank']];
+const VIA = [['bank', 'Bank'], ['apple', 'App Store'], ['google', 'Play Store'], ['web', 'Website']];
 const VIA_MANAGE = { apple: 'https://apps.apple.com/account/subscriptions', google: 'https://play.google.com/store/account/subscriptions' };
 function viaPill(s) {
   const v = VIA.find((x) => x[0] === s.via);
@@ -612,7 +612,7 @@ function newSubForm(id = null) {
   }
   const bills = catsFor('personal').find((c) => c.id === 'p-subs') || catsFor('personal').find((c) => c.id === 'p-bills') || catsFor('personal')[0] || {};
   const d = new Date(); d.setMonth(d.getMonth() + 1);
-  return { id: null, name: '', amountStr: '', currency: 'USD', cycle: 'monthly', date: ymd(d), book: 'personal', categoryId: bills.id, remind: true, status: 'active', paidWith: 'card', kind: state.newSubKind || 'subscription', loanLeftStr: '' };
+  return { id: null, name: '', amountStr: '', currency: 'USD', cycle: 'monthly', date: ymd(d), book: 'personal', categoryId: bills.id, remind: true, status: 'active', paidWith: 'card', kind: state.newSubKind || 'subscription', via: 'bank', loanLeftStr: '' };
 }
 
 // =====================================================================
