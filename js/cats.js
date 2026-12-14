@@ -73,6 +73,7 @@ export const ICONS = {
   dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.6"/>',
   ticket: '<path d="M3 8a2 2 0 0 0 0 4 2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 0 0-4V6H3zM14 6v12" stroke-dasharray="0"/>',
   smoke: '<path d="M3 15h14v3H3zM19 15v3M21 15v3M17 11c0-2-2-2-2-4s1.5-2 1.5-3M20 11c0-2-2-2-2-4s1.5-2 1.5-3"/>',
+  phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
 };
 
 export function catIcon(key, color, size = 20, strokeWidth = 1.8) {
