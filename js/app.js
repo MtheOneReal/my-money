@@ -456,11 +456,11 @@ function saveExpense(f) {
   const data = {
     book: f.book, date: Timestamp.fromDate(parseYmd(f.date)), amount, currency: f.currency,
     rateUsed: rate(), amountUSD: toUSD(amount, f.currency), forPeriod: f.forPeriod || null, categoryId: f.categoryId, subId: (f.subId && subsOf(f.categoryId).some((x) => x.id === f.subId)) ? f.subId : null, note: (f.note || '').trim(),
-    type: isIncomeCat(f.categoryId) ? 'income' : 'expense', paidWith: f.paidWith || 'bank', updatedAt: serverTimestamp(),
+    type: isIncomeCat(f.categoryId) ? 'income' : 'expense', paidWith: isIncomeCat(f.categoryId) ? 'bank' : (f.paidWith || 'bank'), updatedAt: serverTimestamp(),
     from: f.book === 'business' && !isIncomeCat(f.categoryId) ? (f.from || 'personal') : null
   };
   if (!isIncomeCat(f.categoryId)) state.lastCat[f.book] = f.categoryId;
-  state.lastPay = f.paidWith || 'bank';
+  if (!isIncomeCat(f.categoryId)) state.lastPay = f.paidWith || 'bank';
   let p;
   if (f.id) {
     const old = state.expenses.find((x) => x.id === f.id);
@@ -1149,7 +1149,7 @@ function bindQuick() {
     const amount = Number(String($('#qAmt').value).replace(/[^0-9.]/g, ''));
     if (!amount || amount <= 0) { $('#qErr').textContent = 'Type an amount first.'; $('#qAmt').focus(); return; }
     if (!f.categoryId) { $('#qErr').textContent = 'Add an income category first (Settings → Categories).'; return; }
-    saveExpense({ id: null, book: f.book, amount, currency: f.currency, categoryId: f.categoryId, subId: f.subId, note: $('#qNote').value, date: f.date, from: f.from || (bizCash() > 0 ? 'business' : 'personal'), paidWith: f.kind === 'income' ? 'cash' : (f.paidWith || state.lastPay || 'bank') });
+    saveExpense({ id: null, book: f.book, amount, currency: f.currency, categoryId: f.categoryId, subId: f.subId, note: $('#qNote').value, date: f.date, from: f.from || (bizCash() > 0 ? 'business' : 'personal'), paidWith: f.kind === 'income' ? 'bank' : (f.paidWith || state.lastPay || 'bank') });
     f.amt = ''; f.note = ''; f.subId = null;
     $('#qAmt').value = ''; $('#qNote').value = ''; $('#qErr').textContent = '';
     $('#qAmt').focus();
