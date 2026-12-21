@@ -28,6 +28,7 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'Money tip': 'គន្លឹះលុយ', 'Helpful?': 'មានប្រយោជន៍ទេ?', 'Next tip': 'គន្លឹះបន្ទាប់', 'Helpful': 'មានប្រយោជន៍', 'Not helpful': 'គ្មានប្រយោជន៍',
   'Show fewer': 'បង្ហាញតិចជាង', 'Show all categories': 'បង្ហាញប្រភេទទាំងអស់',
   'Sorted by next date · hold to move': 'តម្រៀបតាមថ្ងៃបន្ទាប់ · ចុចឱ្យជាប់ដើម្បីផ្លាស់ទី', 'Your order · Sort by date': 'លំដាប់របស់អ្នក · តម្រៀបតាមថ្ងៃ',
   'Billed through': 'បង់តាម', 'App Store': 'App Store', 'Play Store': 'Play Store', 'Website': 'គេហទំព័រ', 'Not set': 'មិនទាន់កំណត់', "Manage or cancel on the company's own website.": 'គ្រប់គ្រង ឬបោះបង់នៅលើគេហទំព័ររបស់ក្រុមហ៊ុន។',
