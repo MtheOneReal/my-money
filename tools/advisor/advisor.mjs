@@ -23,6 +23,7 @@ if (!UID) { console.error('Missing UID in .env'); process.exit(1); }
 
 admin.initializeApp({ credential: admin.credential.cert(JSON.parse(readFileSync(join(HERE, 'service-account.json'), 'utf8'))) });
 const db = admin.firestore();
+db.settings({ preferRest: true });
 const user = db.collection('users').doc(UID);
 const day = (d) => d.toISOString().slice(0, 10);
 const toDate = (t) => (t && t.toDate ? t.toDate() : t ? new Date(t) : null);
