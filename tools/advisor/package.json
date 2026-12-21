@@ -1,0 +1,7 @@
+{
+  "name": "my-money-advisor",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node advisor.mjs" },
+  "dependencies": { "firebase-admin": "^13.0.0" }
+}
