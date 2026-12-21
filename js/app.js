@@ -257,7 +257,7 @@ function listen() {
   // Advisor tips, written by the Mac mini (Claude and Gemini); newest first
   unsubs.push(onSnapshot(query(userCol('tips'), orderBy('createdAt', 'desc')), (snap) => {
     state.tips = snap.docs.slice(0, 60).map((d) => ({ id: d.id, ...d.data() }));
-    if (!state.tipId || !state.tips.some((t) => t.id === state.tipId)) pickTip();
+    if (!tipValid()) pickTip();
     if (!state.dragging) render();
   }, () => {}));
 
@@ -723,47 +723,51 @@ function moneyParts(v) {
   const i = s.lastIndexOf('.');
   return i > 0 ? `${s.slice(0, i)}<span class="cents">${s.slice(i)}</span>` : s;
 }
-// ---- Advisor tip box: a new tip each time the app opens, taking turns between Claude and Gemini ----
+// ---- Advisor tip box: one Claude tip and one Gemini tip side by side, new ones each time the app opens ----
 const ADVISORS = { claude: { name: 'Claude', color: '#D97757', tint: 'rgba(217,119,87,0.14)' }, gemini: { name: 'Gemini', color: '#3B7BF5', tint: 'rgba(59,123,245,0.13)' } };
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
-function pickTip(step) {
-  const tips = (state.tips || []).filter((t) => t.text);
-  if (!tips.length) { state.tipId = null; return; }
+function pickTip() {
   const seen = lsGet('tipSeen', {});
-  const lastBy = lsGet('tipLastBy', '');
-  const want = lastBy === 'claude' ? 'gemini' : 'claude';
-  const score = (t) => (seen[t.id] || 0);
-  const pool = tips.filter((t) => t.id !== state.tipId);
-  const list = pool.length ? pool : tips;
-  // never-seen first, then the one seen longest ago; prefer the other advisor's turn
-  const best = (arr) => arr.slice().sort((a, b) => score(a) - score(b) || ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0))[0];
-  const t = best(list.filter((x) => x.by === want)) || best(list);
-  state.tipId = t.id;
-  seen[t.id] = Date.now(); lsSet('tipSeen', seen); lsSet('tipLastBy', t.by);
+  state.tipPick = state.tipPick || {};
+  for (const by of ['claude', 'gemini']) {
+    const all = (state.tips || []).filter((t) => t.text && t.by === by);
+    const pool = all.filter((t) => t.id !== state.tipPick[by]);
+    const list = pool.length ? pool : all;
+    // never-seen first, then the one seen longest ago; newest wins a tie
+    const t = list.slice().sort((x, y) => (seen[x.id] || 0) - (seen[y.id] || 0) || ((y.createdAt && y.createdAt.seconds) || 0) - ((x.createdAt && x.createdAt.seconds) || 0))[0];
+    state.tipPick[by] = t ? t.id : null;
+    if (t) seen[t.id] = Date.now();
+  }
+  lsSet('tipSeen', seen);
 }
+// every advisor that has tips must have one picked (tips can arrive one by one)
+const tipValid = () => ['claude', 'gemini'].every((by) => { const id = state.tipPick && state.tipPick[by]; const has = (state.tips || []).some((t) => t.by === by && t.text); return id ? (state.tips || []).some((t) => t.id === id) : !has; });
 function tipCard() {
-  const t = (state.tips || []).find((x) => x.id === state.tipId);
-  if (!t) return '';
-  const a = ADVISORS[t.by] || { name: t.by || 'Advisor', color: '#6B7280', tint: 'rgba(107,114,128,0.14)' };
+  const picks = ['claude', 'gemini'].map((by) => (state.tips || []).find((x) => state.tipPick && x.id === state.tipPick[by])).filter(Boolean);
+  if (!picks.length) return '';
   const score = (by) => (state.tips || []).filter((x) => x.by === by && x.rating === 1).length;
   const rated = (state.tips || []).some((x) => x.rating);
-  const thumb = (up) => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${up ? '' : 'style="transform:rotate(180deg)"'}><path d="M7 10v11H4V10zM7 10l4-7c1.7 0 2.6 1.1 2.3 2.7L12.7 9H19a2 2 0 0 1 2 2.3l-1.2 7.5A2.5 2.5 0 0 1 17.3 21H7"/></svg>`;
-  return `<div class="card tip-card" style="--adv:${a.color};--adv-tint:${a.tint}">
+  const thumb = (up) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${up ? '' : 'style="transform:rotate(180deg)"'}><path d="M7 10v11H4V10zM7 10l4-7c1.7 0 2.6 1.1 2.3 2.7L12.7 9H19a2 2 0 0 1 2 2.3l-1.2 7.5A2.5 2.5 0 0 1 17.3 21H7"/></svg>`;
+  const panel = (t) => { const a = ADVISORS[t.by]; return `<div class="tip-panel" style="--adv:${a.color};--adv-tint:${a.tint}">
+      <span class="pill tip-by">${a.name}</span>
+      <div class="tip-text">${esc(t.text)}</div>
+      <div class="tip-foot"><span class="muted tip-ask">Helpful?</span>
+        <button type="button" class="tip-rate" data-tiprate="1" data-tipid="${t.id}" aria-pressed="${t.rating === 1}" aria-label="Helpful">${thumb(true)}</button>
+        <button type="button" class="tip-rate" data-tiprate="-1" data-tipid="${t.id}" aria-pressed="${t.rating === -1}" aria-label="Not helpful">${thumb(false)}</button></div>
+    </div>`; };
+  return `<div class="card tip-card">
     <div class="tip-head"><span class="tip-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></span>
-      <span class="tip-title">Money tip</span><span class="pill tip-by">${a.name}</span>
-      <button type="button" class="tip-next" data-tipnext aria-label="Next tip"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
-    <div class="tip-text">${esc(t.text)}</div>
-    <div class="tip-foot"><span class="muted tip-ask">Helpful?</span>
-      <button type="button" class="tip-rate" data-tiprate="1" aria-pressed="${t.rating === 1}" aria-label="Helpful">${thumb(true)}</button>
-      <button type="button" class="tip-rate" data-tiprate="-1" aria-pressed="${t.rating === -1}" aria-label="Not helpful">${thumb(false)}</button>
-      ${rated ? `<span class="tip-score"><span class="dot" style="background:${ADVISORS.claude.color}"></span>Claude ${score('claude')} · <span class="dot" style="background:${ADVISORS.gemini.color}"></span>Gemini ${score('gemini')} helpful</span>` : ''}</div>
+      <span class="tip-title">Money tips</span>
+      ${rated ? `<span class="tip-score" title="Tips you marked helpful"><span class="dot" style="background:${ADVISORS.claude.color}"></span>Claude ${score('claude')}<span class="dot" style="background:${ADVISORS.gemini.color};margin-left:6px"></span>Gemini ${score('gemini')}${thumb(true).replace('width="16" height="16"', 'width="13" height="13"')}</span>` : ''}
+      <button type="button" class="tip-next" data-tipnext aria-label="Next tips"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+    <div class="tip-panels">${picks.map(panel).join('')}</div>
   </div>`;
 }
 function bindTip() {
   const n = $('[data-tipnext]'); if (n) n.onclick = () => { pickTip(); render(); };
   $$('[data-tiprate]').forEach((b) => { b.onclick = () => {
-    const t = (state.tips || []).find((x) => x.id === state.tipId); if (!t) return;
+    const t = (state.tips || []).find((x) => x.id === b.dataset.tipid); if (!t) return;
     const v = Number(b.dataset.tiprate); const nv = t.rating === v ? null : v;
     t.rating = nv; render();
     updateDoc(doc(userCol('tips'), t.id), { rating: nv, ratedAt: serverTimestamp() }).catch((e) => toast('Not saved: ' + (e.code || e.message)));

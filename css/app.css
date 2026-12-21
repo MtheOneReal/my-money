@@ -812,19 +812,22 @@ tr.h-lift > td:last-child { border-radius: 0 12px 12px 0; }
 [data-theme="dark"] .pill.via-bank { color: #5FD4C9; }
 .cat-less { font-size: 13px; padding: 6px 0 0; align-self: flex-start; }
 
-/* Advisor tip box */
-.tip-card { background: var(--card, #fff); box-shadow: inset 4px 0 0 var(--adv); }
+/* Advisor tip box: Claude and Gemini side by side */
 .tip-head { display: flex; align-items: center; gap: 10px; }
-.tip-ic { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--adv-tint); color: var(--adv); flex-shrink: 0; }
-.tip-title { font-weight: 600; }
-.pill.tip-by { background: var(--adv-tint); color: var(--adv); }
+.tip-ic { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: rgba(250,180,40,0.16); color: #C98A00; flex-shrink: 0; }
+.tip-title { font-weight: 600; white-space: nowrap; }
+.tip-score { margin-left: auto; white-space: nowrap; font-size: 12px; color: var(--text-2); display: inline-flex; align-items: center; gap: 5px; }
+.tip-score .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .tip-next { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: var(--text-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.tip-score + .tip-next { margin-left: 4px; }
 .tip-next:hover, .tip-rate:hover { background: var(--hover, rgba(0,0,0,0.06)); }
-.tip-text { margin: 10px 0 8px; line-height: 1.5; }
-.tip-foot { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.tip-panels { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 12px; }
+.tip-panel { border-radius: 14px; padding: 12px 14px 8px; background: var(--adv-tint); display: flex; flex-direction: column; align-items: flex-start; }
+.pill.tip-by { background: var(--card, #fff); color: var(--adv); }
+.tip-text { margin: 8px 0 4px; line-height: 1.5; flex: 1; }
+.tip-foot { display: flex; align-items: center; gap: 2px; }
 .tip-ask { font-size: 13px; margin-right: 4px; }
 .tip-rate { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: var(--text-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-.tip-rate[aria-pressed="true"] { background: var(--adv-tint); color: var(--adv); }
-.tip-score { margin-left: auto; font-size: 12px; color: var(--text-2); display: inline-flex; align-items: center; gap: 5px; }
-.tip-score .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.tip-rate[aria-pressed="true"] { background: var(--card, #fff); color: var(--adv); }
+@media (min-width: 700px) { .tip-panels { grid-template-columns: 1fr 1fr; } }
 @media (min-width: 900px) { .tip-card { margin-bottom: 20px; } }
