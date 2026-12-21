@@ -52,11 +52,13 @@ else
   print "Signed in already."
 fi
 
-step "6/7  Gemini CLI (uses your Gemini Pro)"
-command -v gemini >/dev/null 2>&1 || npm install -g --prefix "$HOME/.npm-global" @google/gemini-cli --silent
-if [ ! -f "$HOME/.gemini/oauth_creds.json" ]; then
-  print "Gemini will open. Choose 'Login with Google' with your Gemini Pro account, then type /quit."
-  pause "Ready"; gemini < /dev/tty
+step "6/7  Gemini via Antigravity CLI (uses your Google / Gemini Pro account)"
+# Gemini CLI no longer signs in personal Google accounts; Antigravity CLI (agy) replaced it.
+command -v agy >/dev/null 2>&1 || curl -fsSL https://antigravity.google/install.sh | bash
+export PATH="$HOME/.local/bin:$HOME/.antigravity/bin:$PATH"
+if ! limit 90 script -q /dev/null agy -p "Reply with OK" < /dev/null 2>/dev/null | grep -qi ok; then
+  print "Antigravity will open. Sign in with your Google account (the one with Gemini Pro), then type /quit."
+  pause "Ready"; agy < /dev/tty
 else
   print "Signed in already."
 fi

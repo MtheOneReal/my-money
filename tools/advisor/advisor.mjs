@@ -76,7 +76,7 @@ Write ${TIPS_EACH} tips to help him manage his money better. Rules:
 Reply with ONLY a JSON array of ${TIPS_EACH} strings, nothing else.`;
 }
 
-function ask(cmd, args, text) {
+function ask(cmd, args, text, promptAsArg) {
   return new Promise((resolve, reject) => {
     const p = spawn(cmd, args, { env: { ...process.env, PATH } });
     let out = '', err = '';
@@ -86,23 +86,31 @@ function ask(cmd, args, text) {
     p.on('close', (code) => {
       clearTimeout(timer);
       if (code !== 0) return reject(new Error(`${cmd} exited ${code}: ${err.slice(0, 400)}`));
-      const m = out.match(/\[[\s\S]*\]/);
-      if (!m) return reject(new Error(`${cmd} gave no tip list: ${out.slice(0, 300)}`));
-      try { resolve(JSON.parse(m[0]).map((t) => String(t).trim()).filter((t) => t.length > 10 && t.length < 600)); } catch (e) { reject(e); }
+      out = out.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, '').replace(/\r/g, ''); // drop terminal colour codes
+      // take the last JSON list of strings in the reply
+      const end = out.lastIndexOf(']');
+      for (let i = out.lastIndexOf('[', end); i >= 0; i = out.lastIndexOf('[', i - 1)) {
+        try {
+          const arr = JSON.parse(out.slice(i, end + 1));
+          if (Array.isArray(arr) && arr.length && arr.every((t) => typeof t === 'string')) return resolve(arr.map((t) => t.trim()).filter((t) => t.length > 10 && t.length < 600));
+        } catch (e) { /* keep looking */ }
+      }
+      reject(new Error(`${cmd} gave no tip list: ${out.slice(-300)}`));
     });
-    p.stdin.end(text);
+    p.stdin.end(promptAsArg ? '' : text);
   });
 }
 
 const ADVISORS = [
-  { by: 'claude', cmd: 'claude', args: ['-p', '--output-format', 'text'] },
-  { by: 'gemini', cmd: 'gemini', args: ['-p', 'Follow the instructions above and reply with only the JSON array.'] }
+  { by: 'claude', cmd: 'claude', args: () => ['-p', '--output-format', 'text'] },
+  // Gemini CLI was retired in 2026; Gemini now runs through Antigravity CLI (agy). `script` gives it a terminal so print mode doesn't hang.
+  { by: 'gemini', cmd: 'script', args: (text) => ['-q', '/dev/null', 'agy', '-p', text], promptAsArg: true }
 ];
 
 const data = await gather();
 const batch = new Date().toISOString();
 // Ask both at the same time
-const results = await Promise.allSettled(ADVISORS.map((a) => ask(a.cmd, a.args, prompt(data, a.by))));
+const results = await Promise.allSettled(ADVISORS.map((a) => { const t = prompt(data, a.by); return ask(a.cmd, a.args(t), t, a.promptAsArg); }));
 let saved = 0;
 for (let i = 0; i < ADVISORS.length; i++) {
   const a = ADVISORS[i]; const r = results[i];
