@@ -720,9 +720,11 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {
   let rows = byCategory(list, groupHouse);
   if (!rows.length) return '<div class="muted">No spending here yet.</div>';
   // Keep it clean: show the biggest categories, fold the rest into "Others"
-  if (top && rows.length > top + 1) {
+  // (named "N more categories" so it isn't mixed up with the real "Other" category; tap it to see them all)
+  const canFold = top && rows.length > top + 1;
+  if (canFold && !state.catMore) {
     const rest = rows.slice(top);
-    rows = rows.slice(0, top).concat([{ id: '__others', v: rest.reduce((t, r) => t + r.v, 0), c: { name: `Others (${rest.length})`, color: 'gray', icon: 'other' } }]);
+    rows = rows.slice(0, top).concat([{ id: '__others', v: rest.reduce((t, r) => t + r.v, 0), c: { name: `${rest.length} more categories`, color: 'gray', icon: 'more' } }]);
   }
   const total = rows.reduce((t, r) => t + r.v, 0) || 1;
   const dark = isDark();
@@ -795,7 +797,7 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {
   const legend = rows.map((r, i) => {
     const col = catColor(r.c.color, dark);
     const pct = pctOf(r.v);
-    const link = r.id !== '__others' ? `data-catlink="${r.id}"` : '';
+    const link = r.id !== '__others' ? `data-catlink="${r.id}"` : 'data-catmore="1" aria-label="Show all categories"';
     return `<${link ? 'button type="button"' : 'div'} class="leg-row" data-leg="${i}" ${link}>
       <span class="tile" style="width:32px;height:32px;border-radius:10px;background:${col.tint}">${catIcon(r.c.icon, col.ink, 17)}</span>
       <span class="leg-main">
@@ -803,7 +805,7 @@ function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {
         <span class="leg-bot"><span class="leg-bar"><span style="width:${Math.max(2, pct)}%;background:${col.fg}"></span></span><span class="leg-pct">${pct}%</span></span>
       </span>
     </${link ? 'button' : 'div'}>`;
-  }).join('');
+  }).join('') + (canFold && state.catMore ? '<button type="button" class="link-btn cat-less" data-catmore="0">Show fewer</button>' : '');
   state._catPeriod = opts.period || 'all';
   const data = esc(JSON.stringify(rows.map((r) => ({ n: r.c.name, v: usd(r.v), p: pctOf(r.v) }))));
   return `<div class="chart-switch" role="group" aria-label="Chart type">
@@ -2255,7 +2257,7 @@ function categoriesScreen() {
 
   const picker = (n) => `
       <div class="field"><span>Colour</span>${swatchRow(n.color, 'ncolor', 'ncustom')}</div>
-      <div class="field"><span>Icon</span><div class="icon-pick">${Object.keys(ICONS).map((k) => `<button type="button" class="icon-btn ${n.icon === k ? 'sel' : ''}" data-nicon="${k}" aria-label="${k}" aria-pressed="${n.icon === k}">${catIcon(k, n.icon === k ? 'currentColor' : catColor(n.color, dark).ink, 20)}</button>`).join('')}</div></div>`;
+      <div class="field"><span>Icon</span><div class="icon-pick">${Object.keys(ICONS).filter((k) => k !== 'more').map((k) => `<button type="button" class="icon-btn ${n.icon === k ? 'sel' : ''}" data-nicon="${k}" aria-label="${k}" aria-pressed="${n.icon === k}">${catIcon(k, n.icon === k ? 'currentColor' : catColor(n.color, dark).ink, 20)}</button>`).join('')}</div></div>`;
 
   let form;
   if (ed) {
@@ -2721,6 +2723,7 @@ function bind(r, tab, desk) {
   $$('[data-billskip]').forEach((b) => { b.onclick = () => { advanceBill(b.dataset.billskip); toast('Skipped until next time'); }; });
   const ai = $('#addIncome'); if (ai) ai.onclick = () => openAdd('personal', null, 'income');
   $$('[data-goto]').forEach((b) => { b.onclick = () => { const [yy, mm] = b.dataset.goto.split('-').map(Number); state.month = { y: yy, m: mm }; render(); window.scrollTo(0, 0); }; });
+  $$('[data-catmore]').forEach((b) => { b.onclick = () => { state.catMore = b.dataset.catmore === '1'; render(); }; });
   $$('[data-catlink]').forEach((b) => { b.onclick = () => {
     const id = b.dataset.catlink, p2 = state._catPeriod;
     const month = p2 && p2 !== 'all' ? { y: p2.y, m: p2.m } : { y: 'all' };

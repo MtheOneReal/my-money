@@ -810,3 +810,4 @@ tr.h-lift > td:last-child { border-radius: 0 12px 12px 0; }
 .sub-line .exp-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill.via-bank { background: rgba(20, 150, 140, 0.14); color: #0E7A72; }
 [data-theme="dark"] .pill.via-bank { color: #5FD4C9; }
+.cat-less { font-size: 13px; padding: 6px 0 0; align-self: flex-start; }

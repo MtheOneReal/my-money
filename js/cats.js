@@ -74,6 +74,7 @@ export const ICONS = {
   ticket: '<path d="M3 8a2 2 0 0 0 0 4 2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 0 0-4V6H3zM14 6v12" stroke-dasharray="0"/>',
   smoke: '<path d="M3 15h14v3H3zM19 15v3M21 15v3M17 11c0-2-2-2-2-4s1.5-2 1.5-3M20 11c0-2-2-2-2-4s1.5-2 1.5-3"/>',
   phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+  more: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
 };
 
 export function catIcon(key, color, size = 20, strokeWidth = 1.8) {
