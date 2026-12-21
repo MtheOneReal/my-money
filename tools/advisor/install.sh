@@ -9,6 +9,8 @@ RAW="https://raw.githubusercontent.com/MtheOneReal/my-money/main/tools/advisor"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
 step() { print -P "\n%F{green}▶ $1%f"; }
 pause() { print ""; read "?$1 (press Return) " < /dev/tty; }
+# run a command but give up after N seconds (macOS has no `timeout`)
+limit() { local n=$1; shift; perl -e 'alarm shift; exec @ARGV' "$n" "$@"; }
 
 step "1/7  Downloading the advisor to $DEST"
 mkdir -p "$DEST" && cd "$DEST" || exit 1
@@ -43,16 +45,20 @@ npm install --silent --no-fund --no-audit || { print "npm install failed"; exit 
 step "5/7  Claude Code (uses your Claude Pro)"
 command -v claude >/dev/null 2>&1 || curl -fsSL https://claude.ai/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
-if ! claude -p "Reply with OK" >/dev/null 2>&1 < /dev/null; then
+if ! limit 90 claude -p "Reply with OK" >/dev/null 2>&1 < /dev/null; then
   print "Claude will open. Sign in with your Claude account, then type /exit."
   pause "Ready"; claude < /dev/tty
+else
+  print "Signed in already."
 fi
 
 step "6/7  Gemini CLI (uses your Gemini Pro)"
 command -v gemini >/dev/null 2>&1 || npm install -g --prefix "$HOME/.npm-global" @google/gemini-cli --silent
-if ! gemini -p "Reply with OK" >/dev/null 2>&1 < /dev/null; then
+if ! limit 90 gemini -p "Reply with OK" >/dev/null 2>&1 < /dev/null; then
   print "Gemini will open. Choose 'Login with Google' with your Gemini Pro account, then type /quit."
   pause "Ready"; gemini < /dev/tty
+else
+  print "Signed in already."
 fi
 
 step "7/7  Scheduling every morning at 6:30 and making the first tips"
