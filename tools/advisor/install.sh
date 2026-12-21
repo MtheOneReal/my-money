@@ -54,7 +54,7 @@ fi
 
 step "6/7  Gemini CLI (uses your Gemini Pro)"
 command -v gemini >/dev/null 2>&1 || npm install -g --prefix "$HOME/.npm-global" @google/gemini-cli --silent
-if ! limit 90 gemini -p "Reply with OK" >/dev/null 2>&1 < /dev/null; then
+if [ ! -f "$HOME/.gemini/oauth_creds.json" ]; then
   print "Gemini will open. Choose 'Login with Google' with your Gemini Pro account, then type /quit."
   pause "Ready"; gemini < /dev/tty
 else
@@ -79,5 +79,7 @@ cat > "$PLIST" <<PL
 </dict></plist>
 PL
 launchctl unload "$PLIST" 2>/dev/null; launchctl load "$PLIST"
-node "$DEST/advisor.mjs"
-print -P "\n%F{green}All set.%f Open My Money: your first Claude and Gemini tips are there. New ones come every morning at 6:30."
+# make the first tips now, in the background, so this window can close straight away
+launchctl start com.mymoney.advisor
+print -P "\n%F{green}All set.%f The first Claude and Gemini tips are being made in the background (a few minutes)."
+print "You can close this window. New tips come every morning at 6:30."
