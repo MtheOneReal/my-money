@@ -76,9 +76,9 @@ Write ${TIPS_EACH} tips to help him manage his money better. Rules:
 Reply with ONLY a JSON array of ${TIPS_EACH} strings, nothing else.`;
 }
 
-function ask(cmd, args, text, promptAsArg) {
+function ask(cmd, args, text, promptAsEnv) {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { env: { ...process.env, PATH } });
+    const p = spawn(cmd, args, { env: { ...process.env, PATH, ...(promptAsEnv ? { [promptAsEnv]: text } : {}) } });
     let out = '', err = '';
     const timer = setTimeout(() => { p.kill(); reject(new Error(`${cmd} timed out`)); }, 10 * 60 * 1000);
     p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; });
@@ -97,20 +97,21 @@ function ask(cmd, args, text, promptAsArg) {
       }
       reject(new Error(`${cmd} gave no tip list: ${out.slice(-300)}`));
     });
-    p.stdin.end(promptAsArg ? '' : text);
+    p.stdin.end(promptAsEnv ? '' : text);
   });
 }
 
 const ADVISORS = [
   { by: 'claude', cmd: 'claude', args: () => ['-p', '--output-format', 'text'] },
   // Gemini CLI was retired in 2026; Gemini now runs through Antigravity CLI (agy). `script` gives it a terminal so print mode doesn't hang.
-  { by: 'gemini', cmd: 'script', args: (text) => ['-q', '/dev/null', 'agy', '-p', text], promptAsArg: true }
+  // expect gives agy its own terminal even when run by the morning schedule (no window), so print mode doesn't hang
+  { by: 'gemini', cmd: '/usr/bin/expect', args: () => ['-c', 'set timeout 540; log_user 1; spawn -noecho agy -p $env(AGY_PROMPT); expect eof'], promptAsEnv: 'AGY_PROMPT' }
 ];
 
 const data = await gather();
 const batch = new Date().toISOString();
 // Ask both at the same time
-const results = await Promise.allSettled(ADVISORS.map((a) => { const t = prompt(data, a.by); return ask(a.cmd, a.args(t), t, a.promptAsArg); }));
+const results = await Promise.allSettled(ADVISORS.map((a) => { const t = prompt(data, a.by); return ask(a.cmd, a.args(t), t, a.promptAsEnv); }));
 let saved = 0;
 for (let i = 0; i < ADVISORS.length; i++) {
   const a = ADVISORS[i]; const r = results[i];
