@@ -95,7 +95,7 @@ function ask(cmd, args, text) {
 
 const ADVISORS = [
   { by: 'claude', cmd: 'claude', args: ['-p', '--output-format', 'text'] },
-  { by: 'gemini', cmd: 'gemini', args: ['-p', ''] }
+  { by: 'gemini', cmd: 'gemini', args: ['-p', 'Follow the instructions above and reply with only the JSON array.'] }
 ];
 
 const data = await gather();
