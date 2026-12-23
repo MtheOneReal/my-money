@@ -17,6 +17,9 @@ const env = Object.fromEntries((existsSync(join(HERE, '.env')) ? readFileSync(jo
   .split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => [l.split('=')[0].trim(), l.slice(l.indexOf('=') + 1).trim()]));
 const UID = env.UID || process.env.UID;
 const TIPS_EACH = Number(env.TIPS_EACH || 8);
+// Each advisor's best model (change in .env with CLAUDE_MODEL= / GEMINI_MODEL= if you want)
+const CLAUDE_MODEL = env.CLAUDE_MODEL || 'opus';
+const GEMINI_MODEL = env.GEMINI_MODEL || 'gemini-4-neon-high';
 const HOME = process.env.HOME || '';
 const PATH = `/opt/homebrew/bin:/usr/local/bin:${HOME}/.local/bin:${HOME}/.npm-global/bin:${process.env.PATH || ''}`;
 if (!UID) { console.error('Missing UID in .env'); process.exit(1); }
@@ -79,7 +82,7 @@ Reply with ONLY a JSON array of ${TIPS_EACH} objects like {"en": "...", "km": ".
 
 function ask(cmd, args, text, promptAsEnv) {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { env: { ...process.env, PATH, ...(promptAsEnv ? { [promptAsEnv]: text } : {}) } });
+    const p = spawn(cmd, args, { env: { ...process.env, PATH, AGY_MODEL: GEMINI_MODEL, ...(promptAsEnv ? { [promptAsEnv]: text } : {}) } });
     let out = '', err = '';
     const timer = setTimeout(() => { p.kill(); reject(new Error(`${cmd} timed out`)); }, 10 * 60 * 1000);
     p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; });
@@ -107,10 +110,10 @@ function ask(cmd, args, text, promptAsEnv) {
 }
 
 const ADVISORS = [
-  { by: 'claude', cmd: 'claude', args: () => ['-p', '--output-format', 'text'] },
+  { by: 'claude', cmd: 'claude', args: () => ['--model', CLAUDE_MODEL, '-p', '--output-format', 'text'] },
   // Gemini CLI was retired in 2026; Gemini now runs through Antigravity CLI (agy). `script` gives it a terminal so print mode doesn't hang.
   // expect gives agy its own terminal even when run by the morning schedule (no window), so print mode doesn't hang
-  { by: 'gemini', cmd: '/usr/bin/expect', args: () => ['-c', 'set timeout 540; log_user 1; spawn -noecho agy -p $env(AGY_PROMPT); expect eof'], promptAsEnv: 'AGY_PROMPT' }
+  { by: 'gemini', cmd: '/usr/bin/expect', args: () => ['-c', 'set timeout 540; log_user 1; spawn -noecho agy --model $env(AGY_MODEL) -p $env(AGY_PROMPT); expect eof'], promptAsEnv: 'AGY_PROMPT' }
 ];
 
 const data = await gather();

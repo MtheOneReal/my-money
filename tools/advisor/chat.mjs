@@ -11,6 +11,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const env = Object.fromEntries((existsSync(join(HERE, '.env')) ? readFileSync(join(HERE, '.env'), 'utf8') : '')
   .split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => [l.split('=')[0].trim(), l.slice(l.indexOf('=') + 1).trim()]));
 const UID = env.UID || process.env.UID;
+// Each advisor's best model (change in .env with CLAUDE_MODEL= / GEMINI_MODEL= if you want)
+const CLAUDE_MODEL = env.CLAUDE_MODEL || 'opus';
+const GEMINI_MODEL = env.GEMINI_MODEL || 'gemini-4-neon-high';
 const HOME = process.env.HOME || '';
 const PATH = `/opt/homebrew/bin:/usr/local/bin:${HOME}/.local/bin:${HOME}/.npm-global/bin:${process.env.PATH || ''}`;
 if (!UID) { console.error('Missing UID in .env'); process.exit(1); }
@@ -111,9 +114,9 @@ async function saveNotes(by, notes, known) {
 }
 
 const RUN = {
-  claude: (text) => ['claude', ['-p', '--output-format', 'text'], { stdin: text }],
+  claude: (text) => ['claude', ['--model', CLAUDE_MODEL, '-p', '--output-format', 'text'], { stdin: text }],
   // expect gives agy its own terminal even with no window, so print mode doesn't hang
-  gemini: (text) => ['/usr/bin/expect', ['-c', 'set timeout 300; log_user 1; spawn -noecho agy -p $env(AGY_PROMPT); expect eof'], { env: { AGY_PROMPT: text } }]
+  gemini: (text) => ['/usr/bin/expect', ['-c', 'set timeout 300; log_user 1; spawn -noecho agy --model $env(AGY_MODEL) -p $env(AGY_PROMPT); expect eof'], { env: { AGY_PROMPT: text, AGY_MODEL: GEMINI_MODEL } }]
 };
 function run(by, text) {
   const [cmd, args, opt] = RUN[by](text);
