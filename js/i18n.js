@@ -240,6 +240,9 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  // specific lines first, so the general "... over" / "Got back ..." rules below don't catch them half-way
+  [/^(\d+)% of (.+) budget · (.+) (left|over)( · business not counted)?$/, (m) => `${m[1]}% នៃថវិកា ${m[2]} · ${m[4] === 'left' ? 'នៅសល់' : 'លើស'} ${m[3]}${m[5] ? ' · មិនរាប់អាជីវកម្ម' : ''}`],
+  [/^Got back (.+) this month$/, (m) => `ទទួលមកវិញ ${m[1]} ខែនេះ`],
   [/^(\d+) more categories$/, (m) => `ប្រភេទ ${m[1]} ទៀត`],
   [/^Manage or cancel in (App Store|Play Store) ↗$/, (m) => `គ្រប់គ្រង ឬបោះបង់នៅ ${m[1]} ↗`],
   [/^If every month is like your best \((\$[\d,]+)\)$/, (m) => `បើរៀងរាល់ខែដូចខែល្អបំផុត (${m[1]})`],
