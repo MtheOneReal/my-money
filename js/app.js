@@ -751,7 +751,7 @@ function tipCard() {
   const thumb = (up) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${up ? '' : 'style="transform:rotate(180deg)"'}><path d="M7 10v11H4V10zM7 10l4-7c1.7 0 2.6 1.1 2.3 2.7L12.7 9H19a2 2 0 0 1 2 2.3l-1.2 7.5A2.5 2.5 0 0 1 17.3 21H7"/></svg>`;
   const panel = (t) => { const a = ADVISORS[t.by]; return `<div class="tip-panel" style="--adv:${a.color};--adv-tint:${a.tint}">
       <span class="pill tip-by">${a.name}</span>
-      <div class="tip-text">${esc(t.text)}</div>
+      <div class="tip-text" data-notr>${esc(getLang() === 'km' && t.textKm ? t.textKm : t.text)}</div>
       <div class="tip-foot"><span class="muted tip-ask">Helpful?</span>
         <button type="button" class="tip-rate" data-tiprate="1" data-tipid="${t.id}" aria-pressed="${t.rating === 1}" aria-label="Helpful">${thumb(true)}</button>
         <button type="button" class="tip-rate" data-tiprate="-1" data-tipid="${t.id}" aria-pressed="${t.rating === -1}" aria-label="Not helpful">${thumb(false)}</button></div>
@@ -2634,6 +2634,7 @@ function render() {
         <button class="btn side-add" type="button" id="sideAdd" title="Add an expense or income (N · I for income)">${icon('plus', '#0A0A0A', 18)}<span class="lbl">Add</span><kbd>N</kbd></button>
         <nav class="side-nav">${nav}</nav>
         <div class="grow"></div>
+        ${langSwitch('side-lang')}
         <div class="side-sync">${state.sync.state === 'ok' ? '<span class="dot ok"></span><span class="sync-txt">Synced</span>' : state.sync.state === 'checking' ? '<span class="dot"></span><span class="sync-txt">Connecting…</span>' : '<span class="dot bad"></span><span class="sync-txt">Offline · changes sync later</span>'}</div>
       </aside>
       <main class="desk-main ${isForm ? 'form-mode' : ''} ${narrow ? 'narrow' : ''}">${isForm ? `<div class="form-card card">${content}</div>` : content}</main>`;
@@ -2641,13 +2642,16 @@ function render() {
     app.className = 'app';
     const fab = r.name === 'home';
     app.innerHTML = `
-      <main class="screen ${isForm ? 'form-screen' : ''}">${content}</main>
+      <main class="screen ${isForm ? 'form-screen' : ''}">${isForm ? '' : `<div class="top-bar">${langSwitch('top-lang')}</div>`}${content}</main>
       ${fab ? `<button class="fab" type="button" aria-label="Add expense or income" id="fab">${icon('plus', '#0A0A0A', 28)}</button>` : ''}
       ${isForm ? '' : `<nav class="tabbar">${nav}</nav>`}`;
   }
   window.scrollTo(0, keepScroll);
   bind(r, tab, desk);
 }
+
+// Language switch shown on every screen
+const langSwitch = (cls) => `<div class="seg lang-sw ${cls}" role="group" aria-label="Language" data-notr><button type="button" data-lang="en" aria-pressed="${getLang() === 'en'}">EN</button><button type="button" data-lang="km" aria-pressed="${getLang() === 'km'}">ខ្មែរ</button></div>`;
 
 function bindSubBreak() {
   $$('[data-hsub]').forEach((b) => { b.onclick = () => { const h = state.hist; h.sub = h.sub === b.dataset.hsub ? 'all' : b.dataset.hsub; render(); }; });
@@ -2764,6 +2768,7 @@ function bindEditLinks(tab) {
 }
 
 function bind(r, tab, desk) {
+  $$('.lang-sw [data-lang]').forEach((b) => { b.onclick = () => { if (b.dataset.lang !== getLang()) { setLang(b.dataset.lang); location.reload(); } }; });
   const sa = $('#sideAdd'); if (sa) sa.onclick = () => openAdd(tab === 'house' || tab === 'business' ? tab : 'personal');
   const si = $('#sideIncome'); if (si) si.onclick = () => openAdd(tab === 'business' ? 'business' : 'personal', null, 'income');
   if (r.name === 'add' || r.name === 'edit') { bindAdd(); return; }

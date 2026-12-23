@@ -831,3 +831,10 @@ tr.h-lift > td:last-child { border-radius: 0 12px 12px 0; }
 .tip-rate[aria-pressed="true"] { background: var(--card, #fff); color: var(--adv); }
 @media (min-width: 700px) { .tip-panels { grid-template-columns: 1fr 1fr; } }
 @media (min-width: 900px) { .tip-card { margin-bottom: 20px; } }
+
+/* Language switch on every screen */
+.seg.lang-sw { display: inline-flex; width: auto; padding: 3px; gap: 2px; }
+.seg.lang-sw button { min-height: 28px; padding: 0 12px; font-size: 13px; flex: none; }
+.side-lang { margin: 0 12px 10px; align-self: flex-start; }
+.top-bar { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
+.seg.lang-sw button[data-lang="km"] { font-family: 'Kantumruy Pro', 'Khmer Sangam MN', 'Khmer MN', 'Noto Sans Khmer', sans-serif; }

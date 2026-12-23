@@ -73,7 +73,8 @@ Write ${TIPS_EACH} tips to help him manage his money better. Rules:
 - Mix kinds: spending patterns, budget and pace, regular payments to cut or review, saving/cash buffer, credit card, house costs, business payback, recording habits (e.g. too much in "Other").
 - Practical and kind, no lectures, no investment product recommendations, nothing he already clearly does.
 - pastTips are your own earlier tips with his ratings: do more of what he rated helpful, avoid what he rated not helpful, never repeat one.
-Reply with ONLY a JSON array of ${TIPS_EACH} strings, nothing else.`;
+Give every tip in English AND in natural, everyday Khmer (the same advice, not a word-for-word translation; keep numbers and $ amounts).
+Reply with ONLY a JSON array of ${TIPS_EACH} objects like {"en": "...", "km": "..."}, nothing else.`;
 }
 
 function ask(cmd, args, text, promptAsEnv) {
@@ -87,12 +88,16 @@ function ask(cmd, args, text, promptAsEnv) {
       clearTimeout(timer);
       if (code !== 0) return reject(new Error(`${cmd} exited ${code}: ${err.slice(0, 400)}`));
       out = out.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, '').replace(/\r/g, ''); // drop terminal colour codes
-      // take the last JSON list of strings in the reply
+      // take the last JSON list in the reply: objects {en, km} (or plain English strings)
       const end = out.lastIndexOf(']');
+      const ok = (t) => typeof t === 'string' && t.trim().length > 10 && t.trim().length < 600;
       for (let i = out.lastIndexOf('[', end); i >= 0; i = out.lastIndexOf('[', i - 1)) {
         try {
           const arr = JSON.parse(out.slice(i, end + 1));
-          if (Array.isArray(arr) && arr.length && arr.every((t) => typeof t === 'string')) return resolve(arr.map((t) => t.trim()).filter((t) => t.length > 10 && t.length < 600));
+          if (!Array.isArray(arr) || !arr.length) continue;
+          const tips = arr.map((t) => (typeof t === 'string' ? { en: t } : t && typeof t === 'object' ? { en: t.en, km: t.km } : null))
+            .filter((t) => t && ok(t.en)).map((t) => ({ en: t.en.trim(), km: ok(t.km) ? t.km.trim() : null }));
+          if (tips.length) return resolve(tips);
         } catch (e) { /* keep looking */ }
       }
       reject(new Error(`${cmd} gave no tip list: ${out.slice(-300)}`));
@@ -117,9 +122,9 @@ for (let i = 0; i < ADVISORS.length; i++) {
   const a = ADVISORS[i]; const r = results[i];
   if (r.status !== 'fulfilled') { console.error(`${a.by}: ${r.reason && r.reason.message}`); continue; }
   console.log(`${a.by}: ${r.value.length} tips`);
-  if (DRY) { r.value.forEach((t) => console.log('  - ' + t)); continue; }
+  if (DRY) { r.value.forEach((t) => console.log('  - ' + t.en + (t.km ? '\n    ' + t.km : ''))); continue; }
   const b = db.batch();
-  r.value.forEach((t, j) => b.set(user.collection('tips').doc(), { by: a.by, text: t, batch, createdAt: admin.firestore.Timestamp.fromMillis(Date.now() - j * 1000) }));
+  r.value.forEach((t, j) => b.set(user.collection('tips').doc(), { by: a.by, text: t.en, ...(t.km ? { textKm: t.km } : {}), batch, createdAt: admin.firestore.Timestamp.fromMillis(Date.now() - j * 1000) }));
   await b.commit(); saved += r.value.length;
 }
 console.log(`${new Date().toLocaleString()}: saved ${saved} tips`);
