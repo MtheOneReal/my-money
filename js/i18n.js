@@ -28,6 +28,7 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'Hide conversation': 'លាក់ការជជែក',
   'What my advisors know about me': 'អ្វីដែលអ្នកប្រឹក្សាដឹងអំពីខ្ញុំ', 'Nothing yet. They add notes here when you tell them things in chat.': 'មិនទាន់មាន។ ពួកគេនឹងកត់ត្រានៅទីនេះ ពេលអ្នកប្រាប់ពួកគេក្នុងការជជែក។',
   'Add': 'បន្ថែម', 'Both Claude and Gemini read these every time. Edit or delete anything that\'s wrong.': 'Claude និង Gemini អានទាំងនេះរាល់ពេល។ កែ ឬលុបអ្វីដែលខុស។',
   'Telegram': 'Telegram', 'Linked to your Telegram': 'បានភ្ជាប់ទៅ Telegram របស់អ្នក', 'Unlink': 'ផ្តាច់', 'Morning tips in': 'គន្លឹះពេលព្រឹកជា', 'Link Telegram': 'ភ្ជាប់ Telegram', 'Link': 'ភ្ជាប់',
@@ -255,6 +256,7 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^Show conversation · (\d+) messages?$/, (m) => `បង្ហាញការជជែក · ${m[1]} សារ`],
   [/^(\$[\d,.]+)\/month for (\d+) months?$/, (m) => `${m[1]}/ខែ រយៈពេល ${m[2]} ខែ`],
   [/^of (\$[\d,.]+)$/, (m) => `នៃ ${m[1]}`],
   [/^(\$[\d,.]+) to go$/, (m) => `នៅខ្វះ ${m[1]}`],

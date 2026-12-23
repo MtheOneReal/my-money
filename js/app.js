@@ -788,7 +788,11 @@ function tipConvo(t) {
   const bubbles = msgs.map((m) => `<div class="cm ${m.role === 'user' ? 'me' : 'ai'}"><div class="cm-b" data-notr>${esc(m.text || '')}</div></div>`).join('');
   const note = waiting ? `<div class="cm ai"><div class="cm-b typing"><span></span><span></span><span></span></div></div>${age > 120 ? '<div class="chat-note">Still waiting. Is your Mac mini on? It answers when it is.</div>' : ''}`
     : last && last.status === 'error' ? '<div class="chat-note">Couldn’t answer that one. Try asking again.</div>' : '';
-  return `${bubbles || note ? `<div class="tip-convo" data-convo="${t.by}">${bubbles}${note}</div>` : ''}
+  // The conversation starts folded each time the app opens; it opens while an answer is on its way, or when you tap it
+  const open = (state.convoOpen || {})[t.by] !== undefined ? state.convoOpen[t.by] : waiting;
+  const count = msgs.length;
+  const fold = count ? `<button type="button" class="convo-toggle" data-convotoggle="${t.by}" aria-expanded="${open}">${open ? 'Hide conversation' : `Show conversation · ${count} ${count === 1 ? 'message' : 'messages'}`}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform:rotate(${open ? 180 : 0}deg)"><path d="M6 9l6 6 6-6"/></svg></button>` : '';
+  return `${fold}${open && (bubbles || note) ? `<div class="tip-convo" data-convo="${t.by}">${bubbles}${note}</div>` : ''}
     <form class="tip-askform" data-tipask="${t.by}" data-tipid="${t.id}">
       <textarea class="tip-input" id="tipInput-${t.by}" rows="1" placeholder="Ask ${a.name}…"></textarea>
       <button type="button" class="tip-icon" data-tipchat="${t.by}" data-tipid="${t.id}" aria-label="Open bigger chat" title="Open bigger chat"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
@@ -805,6 +809,7 @@ function sendAdvisor(by, text, tip) {
 
 function bindTip() {
   $$('[data-convo]').forEach((c) => { c.scrollTop = c.scrollHeight; });
+  $$('[data-convotoggle]').forEach((b) => { b.onclick = () => { const by = b.dataset.convotoggle; state.convoOpen = { ...(state.convoOpen || {}), [by]: b.getAttribute('aria-expanded') !== 'true' }; render(); }; });
   $$('form[data-tipask]').forEach((f) => {
     const ta = f.querySelector('textarea');
     const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
@@ -816,6 +821,7 @@ function bindTip() {
       const msgs = state.chats[by] || []; const last = [...msgs].reverse().find((m) => m.role === 'user');
       if (!text || (last && (last.status === 'pending' || last.status === 'working'))) return;
       ta.value = ''; grow();
+      state.convoOpen = { ...(state.convoOpen || {}), [by]: true };
       sendAdvisor(by, text, (state.tips || []).find((x) => x.id === f.dataset.tipid));
     };
   });

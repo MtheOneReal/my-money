@@ -912,3 +912,7 @@ body.chat-open { overflow: hidden; }
 .note-add { gap: 8px; }
 .note-add .inline-input { flex: 1; text-align: left; }
 .btn.ghost { background: transparent; box-shadow: 0 0 0 1px var(--track); color: var(--text); }
+
+/* Fold for the conversation under each tip */
+.convo-toggle { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; border: 0; border-radius: 999px; background: var(--card, #fff); color: var(--adv); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.convo-toggle:hover { filter: brightness(0.97); }
