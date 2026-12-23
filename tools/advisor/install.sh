@@ -14,7 +14,7 @@ limit() { local n=$1; shift; perl -e 'alarm shift; exec @ARGV' "$n" "$@"; }
 
 step "1/7  Downloading the advisor to $DEST"
 mkdir -p "$DEST" && cd "$DEST" || exit 1
-for f in advisor.mjs package.json README.md; do curl -fsSL "$RAW/$f" -o "$f" || { print "Download failed: $f"; exit 1; }; done
+for f in advisor.mjs chat.mjs package.json README.md; do curl -fsSL "$RAW/$f" -o "$f" || { print "Download failed: $f"; exit 1; }; done
 printf 'UID=%s\nTIPS_EACH=8\n' "$UID_ARG" > .env
 
 step "2/7  Checking Node.js"
@@ -81,7 +81,25 @@ cat > "$PLIST" <<PL
 </dict></plist>
 PL
 launchctl unload "$PLIST" 2>/dev/null; launchctl load "$PLIST"
+# the chat service: always running, restarted automatically if it stops
+CPLIST="$HOME/Library/LaunchAgents/com.mymoney.chat.plist"
+cat > "$CPLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.mymoney.chat</string>
+  <key>ProgramArguments</key><array><string>$NODE</string><string>$DEST/chat.mjs</string></array>
+  <key>WorkingDirectory</key><string>$DEST</string>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>$PATH</string><key>HOME</key><string>$HOME</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardOutPath</key><string>$DEST/chat.log</string>
+  <key>StandardErrorPath</key><string>$DEST/chat.log</string>
+</dict></plist>
+PL
+launchctl unload "$CPLIST" 2>/dev/null; launchctl load "$CPLIST"
 # make the first tips now, in the background, so this window can close straight away
 launchctl start com.mymoney.advisor
-print -P "\n%F{green}All set.%f The first Claude and Gemini tips are being made in the background (a few minutes)."
+print -P "\n%F{green}All set.%f Fresh Claude and Gemini tips are being made in the background (a few minutes), and the chat is on."
 print "You can close this window. New tips come every morning at 6:30."

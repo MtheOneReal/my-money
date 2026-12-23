@@ -28,6 +28,9 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'Chat': 'ជជែក', 'Money chat': 'ជជែករឿងលុយ', 'About this tip': 'អំពីគន្លឹះនេះ', 'Ask about this tip…': 'សួរអំពីគន្លឹះនេះ…', 'Close': 'បិទ', 'Send': 'ផ្ញើ',
+  'Still waiting. Is your Mac mini on? It answers when it is.': 'កំពុងរង់ចាំ។ តើ Mac mini របស់អ្នកបើកឬទេ? វានឹងឆ្លើយពេលបើក។',
+  'Couldn’t answer that one. Try asking again.': 'មិនអាចឆ្លើយបាន។ សូមសួរម្តងទៀត។',
   'Money tip': 'គន្លឹះលុយ', 'Money tips': 'គន្លឹះលុយ', 'Next tips': 'គន្លឹះបន្ទាប់', 'Helpful?': 'មានប្រយោជន៍ទេ?', 'Next tip': 'គន្លឹះបន្ទាប់', 'Helpful': 'មានប្រយោជន៍', 'Not helpful': 'គ្មានប្រយោជន៍',
   'Show fewer': 'បង្ហាញតិចជាង', 'Show all categories': 'បង្ហាញប្រភេទទាំងអស់',
   'Sorted by next date · hold to move': 'តម្រៀបតាមថ្ងៃបន្ទាប់ · ចុចឱ្យជាប់ដើម្បីផ្លាស់ទី', 'Your order · Sort by date': 'លំដាប់របស់អ្នក · តម្រៀបតាមថ្ងៃ',
@@ -240,6 +243,7 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^Ask (Claude|Gemini) anything about your money\. Answers come from your Mac mini, usually within a minute\.$/, (m) => `សួរ ${m[1]} អ្វីក៏បានអំពីលុយរបស់អ្នក។ ចម្លើយមកពី Mac mini របស់អ្នក ជាធម្មតាក្នុងរយៈពេលមួយនាទី។`],
   // specific lines first, so the general "... over" / "Got back ..." rules below don't catch them half-way
   [/^(\d+)% of (.+) budget · (.+) (left|over)( · business not counted)?$/, (m) => `${m[1]}% នៃថវិកា ${m[2]} · ${m[4] === 'left' ? 'នៅសល់' : 'លើស'} ${m[3]}${m[5] ? ' · មិនរាប់អាជីវកម្ម' : ''}`],
   [/^Got back (.+) this month$/, (m) => `ទទួលមកវិញ ${m[1]} ខែនេះ`],

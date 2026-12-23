@@ -754,7 +754,8 @@ function tipCard() {
       <div class="tip-text" data-notr>${esc(getLang() === 'km' && t.textKm ? t.textKm : t.text)}</div>
       <div class="tip-foot"><span class="muted tip-ask">Helpful?</span>
         <button type="button" class="tip-rate" data-tiprate="1" data-tipid="${t.id}" aria-pressed="${t.rating === 1}" aria-label="Helpful">${thumb(true)}</button>
-        <button type="button" class="tip-rate" data-tiprate="-1" data-tipid="${t.id}" aria-pressed="${t.rating === -1}" aria-label="Not helpful">${thumb(false)}</button></div>
+        <button type="button" class="tip-rate" data-tiprate="-1" data-tipid="${t.id}" aria-pressed="${t.rating === -1}" aria-label="Not helpful">${thumb(false)}</button>
+        <button type="button" class="tip-chat" data-tipchat="${t.by}" data-tipid="${t.id}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/></svg>Chat</button></div>
     </div>`; };
   return `<div class="card tip-card">
     <div class="tip-head"><span class="tip-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></span>
@@ -766,6 +767,7 @@ function tipCard() {
 }
 function bindTip() {
   const n = $('[data-tipnext]'); if (n) n.onclick = () => { pickTip(); render(); };
+  $$('[data-tipchat]').forEach((b) => { b.onclick = () => { const t = (state.tips || []).find((x) => x.id === b.dataset.tipid); openChat(b.dataset.tipchat, t); }; });
   $$('[data-tiprate]').forEach((b) => { b.onclick = () => {
     const t = (state.tips || []).find((x) => x.id === b.dataset.tipid); if (!t) return;
     const v = Number(b.dataset.tiprate); const nv = t.rating === v ? null : v;
@@ -773,6 +775,77 @@ function bindTip() {
     updateDoc(doc(userCol('tips'), t.id), { rating: nv, ratedAt: serverTimestamp() }).catch((e) => toast('Not saved: ' + (e.code || e.message)));
   }; });
 }
+
+// ---- Advisor chat: talk to Claude or Gemini about your money. The Mac mini answers (chat.mjs), usually in 10–60 seconds ----
+const chat = { by: null, tip: null, msgs: [], unsub: null, draft: '', sending: false };
+function chatRoot() {
+  let el = document.getElementById('chatRoot');
+  if (!el) { el = document.createElement('div'); el.id = 'chatRoot'; document.body.appendChild(el); }
+  return el;
+}
+function openChat(by, tip) {
+  closeChat(true);
+  Object.assign(chat, { by, tip: tip || null, msgs: [], draft: '', sending: false });
+  const col = collection(db, 'users', state.user.uid, 'chats', by, 'messages');
+  chat.unsub = onSnapshot(query(col, orderBy('createdAt', 'asc')), (snap) => {
+    chat.msgs = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+    renderChat();
+  }, (e) => toast('Chat: ' + (e.code || e.message)));
+  renderChat(true);
+  document.addEventListener('keydown', chatKeys);
+}
+function closeChat(quiet) {
+  if (chat.unsub) chat.unsub();
+  chat.unsub = null; chat.by = null;
+  const el = document.getElementById('chatRoot'); if (el) el.innerHTML = '';
+  document.removeEventListener('keydown', chatKeys);
+  if (!quiet) document.body.classList.remove('chat-open');
+}
+function chatKeys(e) { if (e.key === 'Escape') closeChat(); }
+function renderChat(focus) {
+  if (!chat.by) return;
+  const a = ADVISORS[chat.by];
+  const root = chatRoot();
+  const inp = root.querySelector('#chatInput');
+  if (inp) chat.draft = inp.value;
+  const last = [...chat.msgs].reverse().find((m) => m.role === 'user');
+  const waiting = last && (last.status === 'pending' || last.status === 'working');
+  const ageSec = last && last.createdAt && last.createdAt.toMillis ? (Date.now() - last.createdAt.toMillis()) / 1000 : 0;
+  const bubbles = chat.msgs.map((m) => `<div class="cm ${m.role === 'user' ? 'me' : 'ai'}"><div class="cm-b" data-notr>${esc(m.text || '')}</div></div>`).join('');
+  const status = waiting
+    ? `<div class="cm ai"><div class="cm-b typing"><span></span><span></span><span></span></div></div>${ageSec > 120 ? '<div class="chat-note">Still waiting. Is your Mac mini on? It answers when it is.</div>' : ''}`
+    : last && last.status === 'error' ? '<div class="chat-note">Couldn’t answer that one. Try asking again.</div>' : '';
+  const empty = !chat.msgs.length ? `<div class="chat-empty">${chat.tip ? `<div class="chat-tip"><span class="muted">About this tip</span><div data-notr>${esc(getLang() === 'km' && chat.tip.textKm ? chat.tip.textKm : chat.tip.text)}</div></div>` : ''}<div class="muted">Ask ${a.name} anything about your money. Answers come from your Mac mini, usually within a minute.</div></div>` : '';
+  root.innerHTML = `<div class="chat-scrim" data-chatclose></div>
+    <div class="chat-sheet card" role="dialog" aria-label="Chat with ${a.name}" style="--adv:${a.color};--adv-tint:${a.tint}">
+      <div class="chat-head"><span class="pill tip-by">${a.name}</span><span class="chat-title">Money chat</span>
+        <button type="button" class="tip-next" data-chatclose aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="chat-body" id="chatBody">${empty}${bubbles}${status}</div>
+      <form class="chat-form" id="chatForm"><textarea id="chatInput" rows="1" placeholder="${chat.tip && !chat.msgs.length ? 'Ask about this tip…' : `Message ${a.name}…`}"></textarea>
+        <button class="btn chat-send" type="submit" aria-label="Send" ${waiting ? 'disabled' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
+    </div>`;
+  document.body.classList.add('chat-open');
+  const ta = root.querySelector('#chatInput');
+  ta.value = chat.draft;
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; };
+  grow(); ta.oninput = grow;
+  ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); root.querySelector('#chatForm').requestSubmit(); } };
+  if (focus || inp === document.activeElement || !inp) ta.focus();
+  const body = root.querySelector('#chatBody'); body.scrollTop = body.scrollHeight;
+  root.querySelectorAll('[data-chatclose]').forEach((x) => { x.onclick = () => closeChat(); });
+  root.querySelector('#chatForm').onsubmit = (e) => {
+    e.preventDefault();
+    const text = ta.value.trim();
+    if (!text || waiting || chat.sending) return;
+    chat.sending = true; chat.draft = ''; ta.value = '';
+    const first = !chat.msgs.length && chat.tip;
+    addDoc(collection(db, 'users', state.user.uid, 'chats', chat.by, 'messages'), {
+      role: 'user', text, status: 'pending', lang: getLang(), createdAt: serverTimestamp(),
+      ...(first ? { tip: chat.tip.text } : {})
+    }).catch((err) => toast('Not sent: ' + (err.code || err.message))).finally(() => { chat.sending = false; });
+  };
+}
+setInterval(() => { if (chat.by) { const l = [...chat.msgs].reverse().find((m) => m.role === 'user'); if (l && (l.status === 'pending' || l.status === 'working')) renderChat(); } }, 30000);
 
 function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {}) {
   let rows = byCategory(list, groupHouse);
