@@ -883,3 +883,22 @@ body.chat-open { overflow: hidden; }
 .tip-icon:hover { background: var(--hover, rgba(0,0,0,0.06)); }
 .tip-send { background: var(--adv); color: #fff; }
 .tip-send[disabled] { opacity: 0.35; cursor: default; }
+
+/* Savings goals */
+.goal-card { display: flex; flex-direction: column; gap: 12px; text-decoration: none; color: inherit; }
+.goal-head { display: flex; align-items: center; gap: 10px; }
+.goal-ic { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: rgba(52,168,83,0.14); color: #1E7B3A; flex-shrink: 0; }
+.goal-edit-lbl { margin-left: auto; font-size: 13px; }
+.goal-row { display: flex; flex-direction: column; gap: 6px; }
+.goal-top, .goal-bot { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; flex-wrap: wrap; }
+.goal-bar { height: 10px; }
+.goal-bar span { background: #34A853; }
+.goals-list .goal-edit { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line, rgba(0,0,0,0.06)); }
+.goal-edit .goal-name { width: 100%; text-align: left; font-weight: 600; }
+.goal-fields { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.goal-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; flex: 1; min-width: 110px; }
+.goal-fields .inline-input { width: 100%; text-align: left; }
+.goal-fields .icon-btn { width: 36px; height: 36px; border: 0; background: transparent; color: var(--text-2); border-radius: 50%; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.goal-fields .icon-btn:hover { background: var(--hover, rgba(0,0,0,0.06)); }
+.link-row { border: 0; background: transparent; font: inherit; color: var(--accent-text, #1E7B3A); cursor: pointer; width: 100%; text-align: left; display: flex; gap: 8px; align-items: center; }
+.goal-q { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 4px; font-size: 14px; }

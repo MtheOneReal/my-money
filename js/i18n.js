@@ -28,6 +28,11 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'Savings goals': 'គោលដៅសន្សំ', 'Update': 'កែប្រែ', 'Goal reached': 'សម្រេចគោលដៅហើយ', 'Savings goal': 'គោលដៅសន្សំ',
+  'My money goals': 'គោលដៅលុយរបស់ខ្ញុំ', 'No goals yet.': 'មិនទាន់មានគោលដៅ។', 'Add a goal': 'បន្ថែមគោលដៅ', 'Target $': 'គោលដៅ $', 'Saved so far $': 'សន្សំបានហើយ $', 'By': 'ត្រឹម', 'Remove goal': 'លុបគោលដៅ',
+  'How much risk are you comfortable with?': 'តើអ្នកអាចទទួលយកហានិភ័យកម្រិតណា?', 'How much do you know about investing?': 'តើអ្នកដឹងអំពីការវិនិយោគប៉ុណ្ណា?',
+  'Low': 'ទាប', 'Medium': 'មធ្យម', 'High': 'ខ្ពស់', 'Not sure yet': 'មិនទាន់ច្បាស់', 'New to it': 'ទើបចាប់ផ្តើម', 'Some': 'បន្តិចបន្តួច', 'Experienced': 'មានបទពិសោធន៍',
+  'Both money advisors read this to give saving and investing tips that fit you.': 'អ្នកប្រឹក្សាលុយទាំងពីរអានព័ត៌មាននេះ ដើម្បីផ្តល់គន្លឹះសន្សំ និងវិនិយោគដែលសមនឹងអ្នក។',
   'Open bigger chat': 'បើកការជជែកធំ',
   'Chat': 'ជជែក', 'Money chat': 'ជជែករឿងលុយ', 'About this tip': 'អំពីគន្លឹះនេះ', 'Ask about this tip…': 'សួរអំពីគន្លឹះនេះ…', 'Close': 'បិទ', 'Send': 'ផ្ញើ',
   'Still waiting. Is your Mac mini on? It answers when it is.': 'កំពុងរង់ចាំ។ តើ Mac mini របស់អ្នកបើកឬទេ? វានឹងឆ្លើយពេលបើក។',
@@ -244,6 +249,9 @@ const ISSUES = { 'date not understood': 'មិនយល់កាលបរិច
 
 // ---------- Phrases with numbers or names in them ----------
 const PATTERNS = [
+  [/^(\$[\d,.]+)\/month for (\d+) months?$/, (m) => `${m[1]}/ខែ រយៈពេល ${m[2]} ខែ`],
+  [/^of (\$[\d,.]+)$/, (m) => `នៃ ${m[1]}`],
+  [/^(\$[\d,.]+) to go$/, (m) => `នៅខ្វះ ${m[1]}`],
   [/^Ask (Claude|Gemini) anything about your money\. Answers come from your Mac mini, usually within a minute\.$/, (m) => `សួរ ${m[1]} អ្វីក៏បានអំពីលុយរបស់អ្នក។ ចម្លើយមកពី Mac mini របស់អ្នក ជាធម្មតាក្នុងរយៈពេលមួយនាទី។`],
   // specific lines first, so the general "... over" / "Got back ..." rules below don't catch them half-way
   [/^(\d+)% of (.+) budget · (.+) (left|over)( · business not counted)?$/, (m) => `${m[1]}% នៃថវិកា ${m[2]} · ${m[4] === 'left' ? 'នៅសល់' : 'លើស'} ${m[3]}${m[5] ? ' · មិនរាប់អាជីវកម្ម' : ''}`],

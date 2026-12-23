@@ -894,6 +894,61 @@ setInterval(() => {
 }, 30000);
 setInterval(() => { if (chat.by) { const l = [...chat.msgs].reverse().find((m) => m.role === 'user'); if (l && (l.status === 'pending' || l.status === 'working')) renderChat(); } }, 30000);
 
+// ---- Money goals: savings goals, risk comfort and investing knowledge. Shown on Home and read by both advisors ----
+const RISKS = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['unsure', 'Not sure yet']];
+const KNOWS = [['new', 'New to it'], ['some', 'Some'], ['experienced', 'Experienced']];
+const goalsOf = () => (state.settings.goals && state.settings.goals.items) || [];
+function goalMonthsLeft(by) {
+  if (!/^\d{4}-\d{2}$/.test(by || '')) return null;
+  const [gy, gm] = by.split('-').map(Number); const n = new Date();
+  return Math.max(1, (gy - n.getFullYear()) * 12 + (gm - (n.getMonth() + 1)));
+}
+const goalByLabel = (by) => { const [y, m] = (by || '').split('-').map(Number); return y && m ? fmtMonthShort(new Date(y, m - 1, 1)) : ''; };
+function saveGoals(patch) { saveSettings({ goals: { ...(state.settings.goals || {}), ...patch } }); }
+function goalCard() {
+  const items = goalsOf().filter((g) => Number(g.amount) > 0);
+  if (!items.length) return '';
+  const rows = items.slice(0, 2).map((g) => {
+    const amt = Number(g.amount), saved = Math.max(0, Number(g.saved) || 0), left = Math.max(0, amt - saved);
+    const pct = Math.min(100, saved / amt * 100); const ml = goalMonthsLeft(g.by);
+    const sub = left <= 0 ? 'Goal reached' : ml ? `${usd(left / ml)}/month for ${ml} ${ml === 1 ? 'month' : 'months'}` : `${usd(left)} to go`;
+    return `<div class="goal-row"><div class="goal-top"><b>${esc(g.name || 'Savings goal')}</b><span class="muted">${g.by ? 'by ' + goalByLabel(g.by) : ''}</span></div>
+      <div class="bar goal-bar"><span style="width:${pct}%"></span></div>
+      <div class="goal-bot"><span><b>${usd(saved)}</b> <span class="muted">of ${usd(amt)}</span></span><span class="muted">${sub}</span></div></div>`;
+  }).join('');
+  return `<a class="card goal-card link-card" href="#settings" data-goto-goals><div class="goal-head"><span class="goal-ic">${icon('target', 'currentColor', 17)}</span><span class="label" style="margin:0">Savings goals</span><span class="muted goal-edit-lbl">Update</span></div>${rows}</a>`;
+}
+function goalsSection() {
+  const g = state.settings.goals || {};
+  const rows = goalsOf().map((x) => `<div class="goal-edit" data-gid="${x.id}">
+      <input class="inline-input goal-name" data-gf="name" value="${esc(x.name || '')}" placeholder="Goal, e.g. Save for 2027" aria-label="Goal name">
+      <div class="goal-fields">
+        <label><span class="muted">Target $</span><input class="inline-input" data-gf="amount" inputmode="decimal" value="${x.amount || ''}" placeholder="10000"></label>
+        <label><span class="muted">Saved so far $</span><input class="inline-input" data-gf="saved" inputmode="decimal" value="${x.saved || ''}" placeholder="0"></label>
+        <label><span class="muted">By</span><input class="inline-input" data-gf="by" type="month" value="${x.by || ''}"></label>
+        <button type="button" class="icon-btn" data-gdel="${x.id}" aria-label="Remove goal" title="Remove goal">${icon('trash', 'currentColor', 16)}</button>
+      </div></div>`).join('');
+  const seg = (list, key, cur) => `<div class="seg" role="group">${list.map(([v, l]) => `<button type="button" data-g${key}="${v}" aria-pressed="${cur === v}">${l}</button>`).join('')}</div>`;
+  return `<div class="section" id="goalsSection"><div class="section-title">My money goals</div>
+      <div class="list goals-list">${rows || '<div class="list-row muted">No goals yet.</div>'}
+        <button type="button" class="list-row link-row" id="gAdd">${icon('plus', 'currentColor', 16)}<span class="grow">Add a goal</span></button></div>
+      <div class="goal-q"><span>How much risk are you comfortable with?</span>${seg(RISKS, 'risk', g.risk)}</div>
+      <div class="goal-q"><span>How much do you know about investing?</span>${seg(KNOWS, 'know', g.knowledge)}</div>
+      <div class="muted" style="padding:0 4px">Both money advisors read this to give saving and investing tips that fit you.</div></div>`;
+}
+function bindGoals() {
+  const items = () => goalsOf().map((x) => ({ ...x }));
+  $$('.goal-edit [data-gf]').forEach((inp) => { inp.onchange = () => {
+    const list = items(); const g = list.find((x) => x.id === inp.closest('[data-gid]').dataset.gid); if (!g) return;
+    const f = inp.dataset.gf; g[f] = f === 'amount' || f === 'saved' ? Math.max(0, parseFloat(String(inp.value).replace(/[^\d.]/g, '')) || 0) : inp.value.trim();
+    saveGoals({ items: list });
+  }; });
+  $$('[data-gdel]').forEach((b) => { b.onclick = () => { saveGoals({ items: items().filter((x) => x.id !== b.dataset.gdel) }); render(); }; });
+  const add = $('#gAdd'); if (add) add.onclick = () => { saveGoals({ items: [...items(), { id: 'g' + Date.now().toString(36), name: '', amount: 0, saved: 0, by: '' }] }); render(); setTimeout(() => { const n = $$('.goal-name').pop(); if (n) n.focus(); }); };
+  $$('[data-grisk]').forEach((b) => { b.onclick = () => { saveGoals({ risk: b.dataset.grisk }); render(); }; });
+  $$('[data-gknow]').forEach((b) => { b.onclick = () => { saveGoals({ knowledge: b.dataset.gknow }); render(); }; });
+}
+
 function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {}) {
   let rows = byCategory(list, groupHouse);
   if (!rows.length) return '<div class="muted">No spending here yet.</div>';
@@ -1227,6 +1282,7 @@ function phoneHome() {
       ${cardLine(list)}
       ${nextRenewalLine()}
     </div>
+    ${goalCard()}
     ${billsDueCard()}
     ${cashflowCard(list, y, m)}
     <div class="card cat-card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Total spent', period: { y, m } })}</div>
@@ -1389,7 +1445,7 @@ function deskHome() {
         <div class="card cat-card"><div class="card-title">By category</div>${categoryBreakdown(list, 2, true, 4, { label: 'Total spent', period: { y, m } })}</div>
         <div class="card table-card"><div class="row pad-x"><div class="card-title">Recent expenses</div><a href="#history">See all</a></div>${deskTable(recent, true, false)}</div>
       </div>
-      <div class="side-col">${billsDueCard()}${deskQuickAdd()}${cashflowCard(list, y, m)}${budgetsCard(list, y, m)}${trendCard(y, m)}</div>
+      <div class="side-col">${goalCard()}${billsDueCard()}${deskQuickAdd()}${cashflowCard(list, y, m)}${budgetsCard(list, y, m)}${trendCard(y, m)}</div>
     </div>`;
 }
 
@@ -2345,6 +2401,7 @@ function settingsScreen() {
           <select class="select inline-select" id="setStart" aria-label="Month starts on day">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}" ${payStart() === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
       </div>
       <div class="muted" style="padding:0 4px">Changing the rate only affects new expenses. Old ones keep the rate they were saved with.</div></div>
+    ${goalsSection()}
     <div class="section"><div class="section-title">Categories</div>
       <div class="list">
         <a class="list-row" href="#categories" data-catbook="personal"><span class="grow">Personal categories</span><span class="val">${catsFor('personal').length}</span>${icon('right', 'currentColor', 16)}</a>
@@ -2386,6 +2443,8 @@ function bindSettings() {
   const hd = $('#sHistDrag'); if (hd) hd.onclick = () => { saveSettings({ histDrag: state.settings.histDrag === false }); render(); };
   $$('[data-theme-choice]').forEach((b) => { b.onclick = () => { setTheme(b.dataset.themeChoice); render(); }; });
   $$('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); location.reload(); }; });
+  bindGoals();
+  if (state.scrollGoals) { state.scrollGoals = false; const g = $('#goalsSection'); if (g) setTimeout(() => g.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); }
   $('#signOut').onclick = () => { unsubs.forEach((u) => u()); unsubs = []; signOut(auth); };
   const num = (el, key, min, max) => {
     el.onchange = () => {
@@ -2899,6 +2958,7 @@ function bindEditLinks(tab) {
 }
 
 function bind(r, tab, desk) {
+  $$('[data-goto-goals]').forEach((x) => { x.onclick = () => { state.scrollGoals = true; }; });
   $$('.lang-sw [data-lang]').forEach((b) => { b.onclick = () => { if (b.dataset.lang !== getLang()) { setLang(b.dataset.lang); location.reload(); } }; });
   const sa = $('#sideAdd'); if (sa) sa.onclick = () => openAdd(tab === 'house' || tab === 'business' ? tab : 'personal');
   const si = $('#sideIncome'); if (si) si.onclick = () => openAdd(tab === 'business' ? 'business' : 'personal', null, 'income');

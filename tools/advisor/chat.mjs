@@ -19,6 +19,8 @@ admin.initializeApp({ credential: admin.credential.cert(JSON.parse(readFileSync(
 const db = admin.firestore();
 const user = db.collection('users').doc(UID);
 const day = (d) => d.toISOString().slice(0, 10);
+// Shared playbook: both advisors read the same skill, so the comparison stays fair
+const SKILL = existsSync(join(HERE, 'skill.md')) ? readFileSync(join(HERE, 'skill.md'), 'utf8') : '';
 const toDate = (t) => (t && t.toDate ? t.toDate() : t ? new Date(t) : null);
 
 async function gather() {
@@ -47,7 +49,7 @@ async function gather() {
   }
   const regular = sSnap.docs.map((d) => d.data()).map((s) => ({ name: s.name, kind: s.kind || 'subscription', amount: s.amount, currency: s.currency || 'USD', cycle: s.cycle || 'monthly', status: s.status || 'active', billedThrough: s.via || null, book: s.book || 'personal', loanLeft: s.loanLeft || undefined }));
   const pastTips = tSnap.docs.map((d) => d.data()).filter((t) => t.text).map((t) => ({ by: t.by, text: t.text, rating: t.rating === 1 ? 'helpful' : t.rating === -1 ? 'not helpful' : 'not rated' }));
-  const data = { today: day(new Date()), payMonthStartsOnDay: start, monthlyBudgetUSD: Number(settings.monthlyBudget) || null, categoryBudgetsUSD: settings.catBudgets || null, payMonths: months, regularPayments: regular, recentExpenses: recent.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 150), pastTips };
+  const data = { today: day(new Date()), payMonthStartsOnDay: start, monthlyBudgetUSD: Number(settings.monthlyBudget) || null, categoryBudgetsUSD: settings.catBudgets || null, goals: settings.goals || null, payMonths: months, regularPayments: regular, recentExpenses: recent.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 150), pastTips };
   return JSON.parse(JSON.stringify(data, (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)));
 }
 
@@ -64,8 +66,10 @@ function chatPrompt(by, data, history, question, lang, tip) {
   const { pastTips, ...money } = data;
   const myTips = pastTips.filter((t) => t.by === by).slice(0, 12);
   const convo = history.map((m) => `${m.role === 'user' ? 'Vibol' : NAMES[by]}: ${m.text}`).join('\n');
-  return `You are ${NAMES[by]}, a careful, practical personal financial advisor chatting with Vibol inside his money app "My Money".
-He lives in Cambodia (USD and Khmer riel). Books: "personal" (living costs), "house" (building/running his house), "business" (his share in a family business: he may put personal money in, never takes business money out for personal use).
+  return `${SKILL}
+
+---
+You are ${NAMES[by]}, chatting with Vibol inside "My Money".
 
 His money data (USD; pay months start on day ${money.payMonthStartsOnDay}):
 ${JSON.stringify(money)}
@@ -78,7 +82,7 @@ ${convo || '(none)'}
 Vibol: ${question}
 
 Answer as ${NAMES[by]}. Be specific to his numbers, practical and kind. Keep it short: a few sentences, or a short list if steps help.
-No investment product recommendations. If his data can't answer something, say so plainly.
+Follow the ground rules in the playbook above. If his data can't answer something, say so plainly.
 Reply in ${lang === 'km' || /[\u1780-\u17FF]/.test(question) ? 'natural everyday Khmer (keep numbers and $ amounts)' : 'English'}. Reply with the answer text only.`;
 }
 

@@ -26,6 +26,8 @@ const db = admin.firestore();
 db.settings({ preferRest: true });
 const user = db.collection('users').doc(UID);
 const day = (d) => d.toISOString().slice(0, 10);
+// Shared playbook: both advisors read the same skill, so the comparison stays fair
+const SKILL = existsSync(join(HERE, 'skill.md')) ? readFileSync(join(HERE, 'skill.md'), 'utf8') : '';
 const toDate = (t) => (t && t.toDate ? t.toDate() : t ? new Date(t) : null);
 
 async function gather() {
@@ -54,24 +56,21 @@ async function gather() {
   }
   const regular = sSnap.docs.map((d) => d.data()).map((s) => ({ name: s.name, kind: s.kind || 'subscription', amount: s.amount, currency: s.currency || 'USD', cycle: s.cycle || 'monthly', status: s.status || 'active', billedThrough: s.via || null, book: s.book || 'personal', loanLeft: s.loanLeft || undefined }));
   const pastTips = tSnap.docs.map((d) => d.data()).filter((t) => t.text).map((t) => ({ by: t.by, text: t.text, rating: t.rating === 1 ? 'helpful' : t.rating === -1 ? 'not helpful' : 'not rated' }));
-  const data = { today: day(new Date()), payMonthStartsOnDay: start, monthlyBudgetUSD: Number(settings.monthlyBudget) || null, categoryBudgetsUSD: settings.catBudgets || null, payMonths: months, regularPayments: regular, recentExpenses: recent.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 150), pastTips };
+  const data = { today: day(new Date()), payMonthStartsOnDay: start, monthlyBudgetUSD: Number(settings.monthlyBudget) || null, categoryBudgetsUSD: settings.catBudgets || null, goals: settings.goals || null, payMonths: months, regularPayments: regular, recentExpenses: recent.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 150), pastTips };
   return JSON.parse(JSON.stringify(data, (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)));
 }
 
 // Both advisors get exactly the same instructions and data, so the comparison is fair.
 function prompt(data, by) {
   const mine = data.pastTips.filter((t) => t.by === by);
-  return `You are a careful, practical personal financial advisor for Vibol, who lives in Cambodia (USD and Khmer riel) and tracks his money in an app called My Money.
-Books: "personal" (living costs), "house" (building/running his house), "business" (his share in a family business: he may put personal money in, never takes business money out for personal use).
-Income here is personal money in (salary, bonus, other). The monthly budget is for living costs; business is not counted in it.
+  return `${SKILL}
 
-His data (USD; pay months start on day ${data.payMonthStartsOnDay}):
+---
+Today you are writing his daily tips. His data (USD; pay months start on day ${data.payMonthStartsOnDay}):
 ${JSON.stringify({ ...data, pastTips: mine })}
 
-Write ${TIPS_EACH} tips to help him manage his money better. Rules:
-- Each tip is 1-2 short sentences, plain English, specific to HIS numbers (name the category, amount or payment).
-- Mix kinds: spending patterns, budget and pace, regular payments to cut or review, saving/cash buffer, credit card, house costs, business payback, recording habits (e.g. too much in "Other").
-- Practical and kind, no lectures, no investment product recommendations, nothing he already clearly does.
+Write ${TIPS_EACH} tips. Mix: about half on spending, a quarter on saving (his goals in \`goals\`, emergency fund, monthly target), a quarter on investing basics or growing his money (beginner level unless \`goals\` says otherwise).
+- Each tip is 1–2 short sentences, specific to HIS numbers (name the category, amount, goal or payment).
 - pastTips are your own earlier tips with his ratings: do more of what he rated helpful, avoid what he rated not helpful, never repeat one.
 Give every tip in English AND in natural, everyday Khmer (the same advice, not a word-for-word translation; keep numbers and $ amounts).
 Reply with ONLY a JSON array of ${TIPS_EACH} objects like {"en": "...", "km": "..."}, nothing else.`;

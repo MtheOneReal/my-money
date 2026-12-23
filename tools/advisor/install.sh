@@ -14,7 +14,7 @@ limit() { local n=$1; shift; perl -e 'alarm shift; exec @ARGV' "$n" "$@"; }
 
 step "1/7  Downloading the advisor to $DEST"
 mkdir -p "$DEST" && cd "$DEST" || exit 1
-for f in advisor.mjs chat.mjs package.json README.md; do curl -fsSL "$RAW/$f" -o "$f" || { print "Download failed: $f"; exit 1; }; done
+for f in advisor.mjs chat.mjs skill.md package.json README.md; do curl -fsSL "$RAW/$f" -o "$f" || { print "Download failed: $f"; exit 1; }; done
 printf 'UID=%s\nTIPS_EACH=8\n' "$UID_ARG" > .env
 
 step "2/7  Checking Node.js"
