@@ -153,7 +153,7 @@ async function answer(by, ref) {
     const data = await moneyData();
     const { text: reply, notes } = splitNotes(await run(by, chatPrompt(by, data, hist.slice(-20), msg.text, msg.lang, msg.tip || (hist.find((m) => m.tip) || {}).tip)));
     await saveNotes(by, notes, data.whatWeKnowAboutHim || []).catch((e) => console.error('notes: ' + e.message));
-    if (msg.source === 'telegram') await tgSend(by, reply || '(no answer)');
+    if (msg.source === 'telegram') await tgSend(by, reply || '(no answer)', msg.tgChat);
     const b = db.batch();
     b.set(col.doc(), { role: 'assistant', text: reply || '(no answer)', createdAt: admin.firestore.FieldValue.serverTimestamp() });
     b.update(ref, { status: 'done' });
@@ -175,31 +175,44 @@ async function tg(by, method, body) {
   return j.result;
 }
 async function linkedChat() { return (((await user.get()).data() || {}).settings || {}).telegram?.chatId || null; }
-async function tgSend(by, text) {
-  const chatId = await linkedChat(); if (!chatId || !TG[by]) return;
+async function tgSend(by, text, toChat) {
+  const chatId = toChat || await linkedChat(); if (!chatId || !TG[by]) return;
   for (let i = 0; i < text.length; i += 4000) await tg(by, 'sendMessage', { chat_id: chatId, text: text.slice(i, i + 4000) }).catch((e) => console.error(e.message));
 }
+const BOTNAME = {};
 async function tgLoop(by) {
   let offset = 0;
+  try { BOTNAME[by] = (await tg(by, 'getMe', {})).username; } catch (e) { console.error(`${by} telegram: ${e.message}`); }
   await tg(by, 'deleteWebhook', {}).catch(() => {});
   for (;;) {
     try {
       const ups = await tg(by, 'getUpdates', { offset, timeout: 50, allowed_updates: ['message'] });
       for (const u of ups || []) {
         offset = u.update_id + 1;
-        const m = u.message; if (!m || !m.text) continue;
-        const chatId = String(m.chat.id), linked = await linkedChat();
-        if (!linked || String(linked) !== chatId) {
-          // not linked yet: hand out a one-time code that only someone signed in to My Money can confirm
+        const m = u.message; if (!m || !m.text || !m.from) continue;
+        const chatId = String(m.chat.id), fromId = String(m.from.id), linked = await linkedChat();
+        const group = m.chat.type === 'group' || m.chat.type === 'supergroup';
+        if (!linked || String(linked) !== fromId) {
+          // not you: in a private chat hand out a one-time code that only someone signed in to My Money can confirm; in groups stay quiet
+          if (group) continue;
           const code = String(Math.floor(100000 + Math.random() * 900000));
-          await user.collection('telegram').doc('link').set({ code, chatId, by, at: admin.firestore.FieldValue.serverTimestamp() });
+          await user.collection('telegram').doc('link').set({ code, chatId: fromId, by, at: admin.firestore.FieldValue.serverTimestamp() });
           await tg(by, 'sendMessage', { chat_id: chatId, text: `This bot answers only its owner. If that's you, open My Money → Settings → Telegram and enter this code: ${code}` });
           continue;
         }
-        if (m.text === '/start') { await tg(by, 'sendMessage', { chat_id: chatId, text: `Hi Vibol, ${NAMES[by]} here. Ask me anything about your money.` }); continue; }
+        let text = m.text.trim();
+        if (/^\/start(@\w+)?$/.test(text)) { await tg(by, 'sendMessage', { chat_id: chatId, text: `Hi Vibol, ${NAMES[by]} here. Ask me anything about your money.` }); continue; }
+        if (group) {
+          // in a group both bots answer, unless you @mention only one of them
+          const me = (BOTNAME[by] || '').toLowerCase();
+          const mentions = (text.match(/@\w+/g) || []).map((x) => x.slice(1).toLowerCase());
+          const botMentions = mentions.filter((x) => x.endsWith('bot'));
+          if (botMentions.length && !botMentions.includes(me)) continue;
+          text = text.replace(/@\w+bot\b/gi, '').trim(); if (!text) continue;
+        }
         await tg(by, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
         await user.collection('chats').doc(by).collection('messages').add({
-          role: 'user', text: m.text, status: 'pending', source: 'telegram', lang: /[\u1780-\u17FF]/.test(m.text) ? 'km' : 'en',
+          role: 'user', text, status: 'pending', source: 'telegram', tgChat: chatId, lang: /[\u1780-\u17FF]/.test(text) ? 'km' : 'en',
           createdAt: admin.firestore.FieldValue.serverTimestamp()
         });
       }
