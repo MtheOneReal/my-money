@@ -912,16 +912,3 @@ body.chat-open { overflow: hidden; }
 .note-add { gap: 8px; }
 .note-add .inline-input { flex: 1; text-align: left; }
 .btn.ghost { background: transparent; box-shadow: 0 0 0 1px var(--track); color: var(--text); }
-
-/* Money tips folds */
-.tip-card .tip-head { cursor: pointer; user-select: none; }
-.tip-toggle { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-2); flex-shrink: 0; }
-.tip-card.collapsed .tip-head .tip-score { margin-left: auto; }
-.tip-card.collapsed .tip-toggle { margin-left: auto; }
-.tip-card.collapsed .tip-score + .tip-toggle { margin-left: 4px; }
-.tip-card .tip-next + .tip-toggle { margin-left: 0; }
-
-/* Money tips folds */
-.tip-card .tip-head { cursor: pointer; user-select: none; }
-.tip-toggle { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-2); flex-shrink: 0; margin-left: auto; }
-.tip-card .tip-score + .tip-toggle, .tip-card .tip-next + .tip-toggle { margin-left: 0; }

@@ -770,16 +770,12 @@ function tipCard() {
         </div>
       ${tipConvo(t)}
     </div>`; };
-  // Folded every time the app opens; opens by itself only while one of your questions is being answered
-  const waitingQ = ['claude', 'gemini'].some((by) => { const l = [...((state.chats && state.chats[by]) || [])].reverse().find((m) => m.role === 'user'); return l && (l.status === 'pending' || l.status === 'working'); });
-  const open = state.tipsOpen === undefined ? waitingQ : state.tipsOpen;
-  const chev = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transition:transform .2s;transform:rotate(${open ? 180 : 0}deg)"><path d="M6 9l6 6 6-6"/></svg>`;
-  return `<div class="card tip-card ${open ? '' : 'collapsed'}">
-    <div class="tip-head" data-tiptoggle role="button" tabindex="0" aria-expanded="${open}"><span class="tip-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></span>
+  return `<div class="card tip-card">
+    <div class="tip-head"><span class="tip-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></span>
       <span class="tip-title">Money tips</span>
       ${rated ? `<span class="tip-score" title="Tips you marked helpful"><span class="dot" style="background:${ADVISORS.claude.color}"></span>Claude ${score('claude')}<span class="dot" style="background:${ADVISORS.gemini.color};margin-left:6px"></span>Gemini ${score('gemini')}${thumb(true).replace('width="16" height="16"', 'width="13" height="13"')}</span>` : ''}
-      ${open ? `<button type="button" class="tip-next" data-tipnext aria-label="Next tips"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : ''}<span class="tip-toggle" aria-hidden="true">${chev}</span></div>
-    ${open ? `<div class="tip-panels">${picks.map(panel).join('')}</div>` : ''}
+      <button type="button" class="tip-next" data-tipnext aria-label="Next tips"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+    <div class="tip-panels">${picks.map(panel).join('')}</div>
   </div>`;
 }
 // The conversation and a ready-to-type box under each tip
@@ -823,9 +819,7 @@ function bindTip() {
       sendAdvisor(by, text, (state.tips || []).find((x) => x.id === f.dataset.tipid));
     };
   });
-  const n = $('[data-tipnext]'); if (n) n.onclick = (e) => { e.stopPropagation(); pickTip(); render(); };
-  const tg = $('[data-tiptoggle]');
-  if (tg) { const flip = () => { state.tipsOpen = tg.getAttribute('aria-expanded') !== 'true'; render(); }; tg.onclick = flip; tg.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } }; }
+  const n = $('[data-tipnext]'); if (n) n.onclick = () => { pickTip(); render(); };
   $$('[data-tipchat]').forEach((b) => { b.onclick = () => { const t = (state.tips || []).find((x) => x.id === b.dataset.tipid); openChat(b.dataset.tipchat, t); }; });
   $$('[data-tiprate]').forEach((b) => { b.onclick = () => {
     const t = (state.tips || []).find((x) => x.id === b.dataset.tipid); if (!t) return;
