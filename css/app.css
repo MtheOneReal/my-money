@@ -902,3 +902,13 @@ body.chat-open { overflow: hidden; }
 .goal-fields .icon-btn:hover { background: var(--hover, rgba(0,0,0,0.06)); }
 .link-row { border: 0; background: transparent; font: inherit; color: var(--accent-text, #1E7B3A); cursor: pointer; width: 100%; text-align: left; display: flex; gap: 8px; align-items: center; }
 .goal-q { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 4px; font-size: 14px; }
+
+/* Advisor notes and Telegram */
+.note-row { gap: 10px; }
+.note-row .note-text { flex: 1; text-align: left; min-width: 0; }
+.note-by { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+.note-row .icon-btn { width: 34px; height: 34px; border: 0; background: transparent; color: var(--text-2); border-radius: 50%; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.note-row .icon-btn:hover { background: var(--hover, rgba(0,0,0,0.06)); }
+.note-add { gap: 8px; }
+.note-add .inline-input { flex: 1; text-align: left; }
+.btn.ghost { background: transparent; box-shadow: 0 0 0 1px var(--track); color: var(--text); }

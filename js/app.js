@@ -255,6 +255,12 @@ function listen() {
   }, (e) => toast('Expenses: ' + (e.code || e.message))));
 
   // Advisor tips, written by the Mac mini (Claude and Gemini); newest first
+  // What the advisors have learned about you (they add notes from chats; you can edit them in Settings)
+  state.notes = [];
+  unsubs.push(onSnapshot(query(userCol('advisorNotes'), orderBy('createdAt', 'asc')), (snap) => {
+    state.notes = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (!state.dragging && /settings/.test(location.hash)) render();
+  }, () => {}));
   // Advisor chats, shown right under each tip on Home
   state.chats = { claude: [], gemini: [] };
   ['claude', 'gemini'].forEach((by) => unsubs.push(onSnapshot(query(collection(db, 'users', state.user.uid, 'chats', by, 'messages'), orderBy('createdAt', 'asc')), (snap) => {
@@ -936,6 +942,51 @@ function goalsSection() {
       <div class="goal-q"><span>How much do you know about investing?</span>${seg(KNOWS, 'know', g.knowledge)}</div>
       <div class="muted" style="padding:0 4px">Both money advisors read this to give saving and investing tips that fit you.</div></div>`;
 }
+function notesSection() {
+  const rows = (state.notes || []).map((n) => `<div class="list-row note-row" data-nid="${n.id}">
+      <span class="note-by" title="${n.by === 'you' ? 'You' : ADVISORS[n.by] ? ADVISORS[n.by].name : ''}" style="background:${ADVISORS[n.by] ? ADVISORS[n.by].tint : 'rgba(52,168,83,0.14)'};color:${ADVISORS[n.by] ? ADVISORS[n.by].color : '#1E7B3A'}">${n.by === 'you' ? 'You' : ADVISORS[n.by] ? ADVISORS[n.by].name[0] : '?'}</span>
+      <input class="inline-input note-text" value="${esc(n.text || '')}" aria-label="Note" data-notr>
+      <button type="button" class="icon-btn" data-ndel="${n.id}" aria-label="Delete note" title="Delete note">${icon('trash', 'currentColor', 16)}</button></div>`).join('');
+  return `<div class="section"><div class="section-title">What my advisors know about me</div>
+      <div class="list notes-list">${rows || '<div class="list-row muted">Nothing yet. They add notes here when you tell them things in chat.</div>'}
+        <form class="list-row note-add" id="noteAdd"><input class="inline-input" id="noteNew" placeholder="Tell them something, e.g. I get a bonus every March"><button class="btn small-btn inline" type="submit">Add</button></form></div>
+      <div class="muted" style="padding:0 4px">Both Claude and Gemini read these every time. Edit or delete anything that's wrong.</div></div>`;
+}
+function telegramSection() {
+  const tg = state.settings.telegram || {};
+  const lang = tg.lang === 'km' ? 'km' : 'en';
+  return `<div class="section"><div class="section-title">Telegram</div>
+      <div class="list">
+        ${tg.chatId ? `<div class="list-row"><span class="grow">Linked to your Telegram<span class="muted" style="display:block;font-size:12px;font-weight:400">Chat with your Claude and Gemini bots there. They also send today's tips at 6:30.</span></span><button type="button" class="btn small-btn inline ghost" id="tgUnlink">Unlink</button></div>
+          <div class="list-row"><span class="grow">Morning tips in</span><div class="seg" role="group" data-notr><button type="button" data-tglang="en" aria-pressed="${lang === 'en'}">EN</button><button type="button" data-tglang="km" aria-pressed="${lang === 'km'}">ខ្មែរ</button></div></div>`
+        : `<form class="list-row wrap" id="tgLink"><span class="grow">Link Telegram<span class="muted" style="display:block;font-size:12px;font-weight:400">Send any message to your Claude or Gemini bot. It replies with a 6-digit code; enter it here.</span></span><input class="inline-input" id="tgCode" inputmode="numeric" maxlength="6" placeholder="123456" style="width:110px"><button class="btn small-btn inline" type="submit">Link</button></form>`}
+      </div></div>`;
+}
+function bindNotesTg() {
+  $$('.note-row .note-text').forEach((inp) => { inp.onchange = () => {
+    const id = inp.closest('[data-nid]').dataset.nid; const v = inp.value.trim();
+    (v ? updateDoc(doc(userCol('advisorNotes'), id), { text: v }) : deleteDoc(doc(userCol('advisorNotes'), id))).then(() => toast('Saved')).catch((e) => toast('Not saved: ' + (e.code || e.message)));
+  }; });
+  $$('[data-ndel]').forEach((b) => { b.onclick = () => deleteDoc(doc(userCol('advisorNotes'), b.dataset.ndel)).catch((e) => toast('Not deleted: ' + (e.code || e.message))); });
+  const na = $('#noteAdd'); if (na) na.onsubmit = (e) => {
+    e.preventDefault(); const v = $('#noteNew').value.trim(); if (!v) return;
+    addDoc(userCol('advisorNotes'), { text: v, by: 'you', createdAt: serverTimestamp() }).then(() => toast('Saved')).catch((err) => toast('Not saved: ' + (err.code || err.message)));
+  };
+  const tl = $('#tgLink'); if (tl) tl.onsubmit = async (e) => {
+    e.preventDefault(); const code = $('#tgCode').value.trim();
+    try {
+      const snap = await getDoc(doc(db, 'users', state.user.uid, 'telegram', 'link'));
+      const d = snap.exists() ? snap.data() : null;
+      if (!d || d.code !== code) { toast('That code doesn’t match. Send your bot a new message to get a fresh one.'); return; }
+      saveSettings({ telegram: { ...(state.settings.telegram || {}), chatId: d.chatId } });
+      setDoc(doc(db, 'users', state.user.uid, 'telegram', 'link'), { code: '', usedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+      render();
+    } catch (err) { toast('Not linked: ' + (err.code || err.message)); }
+  };
+  const ul = $('#tgUnlink'); if (ul) ul.onclick = () => { saveSettings({ telegram: { ...(state.settings.telegram || {}), chatId: null } }); render(); };
+  $$('[data-tglang]').forEach((b) => { b.onclick = () => { saveSettings({ telegram: { ...(state.settings.telegram || {}), lang: b.dataset.tglang } }); render(); }; });
+}
+
 function bindGoals() {
   const items = () => goalsOf().map((x) => ({ ...x }));
   $$('.goal-edit [data-gf]').forEach((inp) => { inp.onchange = () => {
@@ -2402,6 +2453,8 @@ function settingsScreen() {
       </div>
       <div class="muted" style="padding:0 4px">Changing the rate only affects new expenses. Old ones keep the rate they were saved with.</div></div>
     ${goalsSection()}
+    ${notesSection()}
+    ${telegramSection()}
     <div class="section"><div class="section-title">Categories</div>
       <div class="list">
         <a class="list-row" href="#categories" data-catbook="personal"><span class="grow">Personal categories</span><span class="val">${catsFor('personal').length}</span>${icon('right', 'currentColor', 16)}</a>
@@ -2444,6 +2497,7 @@ function bindSettings() {
   $$('[data-theme-choice]').forEach((b) => { b.onclick = () => { setTheme(b.dataset.themeChoice); render(); }; });
   $$('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); location.reload(); }; });
   bindGoals();
+  bindNotesTg();
   if (state.scrollGoals) { state.scrollGoals = false; const g = $('#goalsSection'); if (g) setTimeout(() => g.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); }
   $('#signOut').onclick = () => { unsubs.forEach((u) => u()); unsubs = []; signOut(auth); };
   const num = (el, key, min, max) => {

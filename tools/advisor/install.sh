@@ -15,7 +15,9 @@ limit() { local n=$1; shift; perl -e 'alarm shift; exec @ARGV' "$n" "$@"; }
 step "1/7  Downloading the advisor to $DEST"
 mkdir -p "$DEST" && cd "$DEST" || exit 1
 for f in advisor.mjs chat.mjs skill.md package.json README.md; do curl -fsSL "$RAW/$f" -o "$f" || { print "Download failed: $f"; exit 1; }; done
+KEEP=$(grep '^TG_' .env 2>/dev/null)
 printf 'UID=%s\nTIPS_EACH=8\n' "$UID_ARG" > .env
+[ -n "$KEEP" ] && print -r -- "$KEEP" >> .env
 
 step "2/7  Checking Node.js"
 if ! command -v node >/dev/null 2>&1; then
@@ -62,6 +64,19 @@ if ! limit 90 /usr/bin/expect -c "set timeout 80; spawn -noecho agy -p {Reply wi
 else
   print "Signed in already."
 fi
+
+step "Telegram bots (optional: chat with your advisors in Telegram)"
+for WHO in CLAUDE GEMINI; do
+  if ! grep -q "^TG_${WHO}_TOKEN=" "$DEST/.env"; then
+    print "To chat with ${WHO:l} in Telegram: open @BotFather, send /newbot, give it a name, and copy the token it gives you."
+    read -s "?Paste the ${WHO:l} bot token here (or just press Return to skip): " TOK < /dev/tty; print ""
+    TOK=$(print -r -- "$TOK" | tr -d '[:space:]')
+    [ -n "$TOK" ] && print -r -- "TG_${WHO}_TOKEN=$TOK" >> "$DEST/.env" && print "Saved."
+  else
+    print "${WHO:l} bot: already set."
+  fi
+done
+chmod 600 "$DEST/.env"
 
 step "7/7  Scheduling every morning at 6:30 and making the first tips"
 NODE=$(command -v node)

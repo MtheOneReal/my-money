@@ -31,11 +31,12 @@ const SKILL = existsSync(join(HERE, 'skill.md')) ? readFileSync(join(HERE, 'skil
 const toDate = (t) => (t && t.toDate ? t.toDate() : t ? new Date(t) : null);
 
 async function gather() {
-  const [uSnap, cSnap, eSnap, sSnap, tSnap] = await Promise.all([
+  const [uSnap, cSnap, eSnap, sSnap, tSnap, nSnap] = await Promise.all([
     user.get(), user.collection('categories').get(),
     user.collection('expenses').where('date', '>=', admin.firestore.Timestamp.fromDate(new Date(Date.now() - 100 * 864e5))).get(),
     user.collection('subscriptions').get(),
-    user.collection('tips').orderBy('createdAt', 'desc').limit(60).get()
+    user.collection('tips').orderBy('createdAt', 'desc').limit(60).get(),
+    user.collection('advisorNotes').orderBy('createdAt', 'asc').limit(150).get()
   ]);
   const settings = (uSnap.data() || {}).settings || {};
   const start = Math.min(28, Math.max(1, Number(settings.monthStart) || 1));
@@ -56,7 +57,7 @@ async function gather() {
   }
   const regular = sSnap.docs.map((d) => d.data()).map((s) => ({ name: s.name, kind: s.kind || 'subscription', amount: s.amount, currency: s.currency || 'USD', cycle: s.cycle || 'monthly', status: s.status || 'active', billedThrough: s.via || null, book: s.book || 'personal', loanLeft: s.loanLeft || undefined }));
   const pastTips = tSnap.docs.map((d) => d.data()).filter((t) => t.text).map((t) => ({ by: t.by, text: t.text, rating: t.rating === 1 ? 'helpful' : t.rating === -1 ? 'not helpful' : 'not rated' }));
-  const data = { today: day(new Date()), payMonthStartsOnDay: start, monthlyBudgetUSD: Number(settings.monthlyBudget) || null, categoryBudgetsUSD: settings.catBudgets || null, goals: settings.goals || null, payMonths: months, regularPayments: regular, recentExpenses: recent.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 150), pastTips };
+  const data = { today: day(new Date()), payMonthStartsOnDay: start, monthlyBudgetUSD: Number(settings.monthlyBudget) || null, categoryBudgetsUSD: settings.catBudgets || null, goals: settings.goals || null, whatWeKnowAboutHim: nSnap.docs.map((d) => d.data().text).filter(Boolean), payMonths: months, regularPayments: regular, recentExpenses: recent.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 150), pastTips };
   return JSON.parse(JSON.stringify(data, (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)));
 }
 
@@ -127,4 +128,18 @@ for (let i = 0; i < ADVISORS.length; i++) {
   await b.commit(); saved += r.value.length;
 }
 console.log(`${new Date().toLocaleString()}: saved ${saved} tips`);
+// Morning message on Telegram: each advisor's first two tips, from its own bot
+const TG = { claude: env.TG_CLAUDE_TOKEN || '', gemini: env.TG_GEMINI_TOKEN || '' };
+const tgSet = (((await user.get()).data() || {}).settings || {}).telegram || {};
+if (!DRY && tgSet.chatId) {
+  for (let i = 0; i < ADVISORS.length; i++) {
+    const a = ADVISORS[i], r = results[i];
+    if (!TG[a.by] || r.status !== 'fulfilled' || !r.value.length) continue;
+    const km = tgSet.lang === 'km';
+    const lines = r.value.slice(0, 2).map((t, j) => `${j + 1}. ${km && t.km ? t.km : t.en}`).join('\n\n');
+    const text = `${km ? '☀️ គន្លឹះលុយថ្ងៃនេះ' : '☀️ Today\'s money tips'}\n\n${lines}\n\n${km ? 'សួរខ្ញុំបានគ្រប់ពេល។' : 'Reply here to ask me anything.'}`;
+    await fetch(`https://api.telegram.org/bot${TG[a.by]}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: tgSet.chatId, text }) })
+      .then((x) => x.json()).then((j) => { if (!j.ok) console.error(`${a.by} telegram: ${j.description}`); }).catch((e) => console.error(`${a.by} telegram: ${e.message}`));
+  }
+}
 process.exit(0);

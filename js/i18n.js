@@ -28,6 +28,12 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'What my advisors know about me': 'អ្វីដែលអ្នកប្រឹក្សាដឹងអំពីខ្ញុំ', 'Nothing yet. They add notes here when you tell them things in chat.': 'មិនទាន់មាន។ ពួកគេនឹងកត់ត្រានៅទីនេះ ពេលអ្នកប្រាប់ពួកគេក្នុងការជជែក។',
+  'Add': 'បន្ថែម', 'Both Claude and Gemini read these every time. Edit or delete anything that\'s wrong.': 'Claude និង Gemini អានទាំងនេះរាល់ពេល។ កែ ឬលុបអ្វីដែលខុស។',
+  'Telegram': 'Telegram', 'Linked to your Telegram': 'បានភ្ជាប់ទៅ Telegram របស់អ្នក', 'Unlink': 'ផ្តាច់', 'Morning tips in': 'គន្លឹះពេលព្រឹកជា', 'Link Telegram': 'ភ្ជាប់ Telegram', 'Link': 'ភ្ជាប់',
+  'Chat with your Claude and Gemini bots there. They also send today\'s tips at 6:30.': 'ជជែកជាមួយ bot Claude និង Gemini របស់អ្នកនៅទីនោះ។ ពួកវាក៏ផ្ញើគន្លឹះថ្ងៃនេះម៉ោង 6:30 ផងដែរ។',
+  'Send any message to your Claude or Gemini bot. It replies with a 6-digit code; enter it here.': 'ផ្ញើសារណាមួយទៅ bot Claude ឬ Gemini។ វានឹងឆ្លើយជាលេខកូដ 6 ខ្ទង់ សូមបញ្ចូលនៅទីនេះ។',
+  'Delete note': 'លុបកំណត់ត្រា', 'Note': 'កំណត់ត្រា', 'You': 'អ្នក',
   'Savings goals': 'គោលដៅសន្សំ', 'Update': 'កែប្រែ', 'Goal reached': 'សម្រេចគោលដៅហើយ', 'Savings goal': 'គោលដៅសន្សំ',
   'My money goals': 'គោលដៅលុយរបស់ខ្ញុំ', 'No goals yet.': 'មិនទាន់មានគោលដៅ។', 'Add a goal': 'បន្ថែមគោលដៅ', 'Target $': 'គោលដៅ $', 'Saved so far $': 'សន្សំបានហើយ $', 'By': 'ត្រឹម', 'Remove goal': 'លុបគោលដៅ',
   'How much risk are you comfortable with?': 'តើអ្នកអាចទទួលយកហានិភ័យកម្រិតណា?', 'How much do you know about investing?': 'តើអ្នកដឹងអំពីការវិនិយោគប៉ុណ្ណា?',
