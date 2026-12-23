@@ -869,3 +869,17 @@ tr.h-lift > td:last-child { border-radius: 0 12px 12px 0; }
 .chat-send { width: 42px; height: 42px; min-height: 42px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .chat-send[disabled] { opacity: 0.4; }
 body.chat-open { overflow: hidden; }
+
+/* Chat right under each tip */
+.tip-panel .tip-foot { width: 100%; }
+.tip-convo { width: 100%; max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.06); }
+.tip-convo .cm-b { font-size: 14px; padding: 8px 12px; }
+.tip-convo .cm.ai .cm-b { background: var(--card, #fff); }
+.tip-askform { width: 100%; display: flex; align-items: flex-end; gap: 6px; margin: 8px 0 6px; background: var(--card, #fff); border-radius: 18px; padding: 4px 4px 4px 14px; box-shadow: 0 0 0 1px rgba(0,0,0,0.06); }
+.tip-askform:focus-within { box-shadow: 0 0 0 2px var(--adv); }
+.tip-input { flex: 1; border: 0; outline: 0; resize: none; background: transparent; font: inherit; font-size: 14px; line-height: 1.4; padding: 7px 0; color: var(--text); max-height: 120px; }
+.tip-icon, .tip-send { width: 32px; height: 32px; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.tip-icon { background: transparent; color: var(--text-2); }
+.tip-icon:hover { background: var(--hover, rgba(0,0,0,0.06)); }
+.tip-send { background: var(--adv); color: #fff; }
+.tip-send[disabled] { opacity: 0.35; cursor: default; }

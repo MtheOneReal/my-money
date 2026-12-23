@@ -28,6 +28,7 @@ export function fmtMonthShort(d) { return getLang() === 'km' ? `${MONTHS_KM[d.ge
 
 // ---------- Exact phrases ----------
 const KM = {
+  'Open bigger chat': 'បើកការជជែកធំ',
   'Chat': 'ជជែក', 'Money chat': 'ជជែករឿងលុយ', 'About this tip': 'អំពីគន្លឹះនេះ', 'Ask about this tip…': 'សួរអំពីគន្លឹះនេះ…', 'Close': 'បិទ', 'Send': 'ផ្ញើ',
   'Still waiting. Is your Mac mini on? It answers when it is.': 'កំពុងរង់ចាំ។ តើ Mac mini របស់អ្នកបើកឬទេ? វានឹងឆ្លើយពេលបើក។',
   'Couldn’t answer that one. Try asking again.': 'មិនអាចឆ្លើយបាន។ សូមសួរម្តងទៀត។',

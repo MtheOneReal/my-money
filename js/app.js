@@ -255,6 +255,12 @@ function listen() {
   }, (e) => toast('Expenses: ' + (e.code || e.message))));
 
   // Advisor tips, written by the Mac mini (Claude and Gemini); newest first
+  // Advisor chats, shown right under each tip on Home
+  state.chats = { claude: [], gemini: [] };
+  ['claude', 'gemini'].forEach((by) => unsubs.push(onSnapshot(query(collection(db, 'users', state.user.uid, 'chats', by, 'messages'), orderBy('createdAt', 'asc')), (snap) => {
+    state.chats[by] = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+    if (!state.dragging) render();
+  }, () => {})));
   unsubs.push(onSnapshot(query(userCol('tips'), orderBy('createdAt', 'desc')), (snap) => {
     state.tips = snap.docs.slice(0, 60).map((d) => ({ id: d.id, ...d.data() }));
     if (!tipValid()) pickTip();
@@ -755,7 +761,8 @@ function tipCard() {
       <div class="tip-foot"><span class="muted tip-ask">Helpful?</span>
         <button type="button" class="tip-rate" data-tiprate="1" data-tipid="${t.id}" aria-pressed="${t.rating === 1}" aria-label="Helpful">${thumb(true)}</button>
         <button type="button" class="tip-rate" data-tiprate="-1" data-tipid="${t.id}" aria-pressed="${t.rating === -1}" aria-label="Not helpful">${thumb(false)}</button>
-        <button type="button" class="tip-chat" data-tipchat="${t.by}" data-tipid="${t.id}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/></svg>Chat</button></div>
+        </div>
+      ${tipConvo(t)}
     </div>`; };
   return `<div class="card tip-card">
     <div class="tip-head"><span class="tip-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></span>
@@ -765,7 +772,47 @@ function tipCard() {
     <div class="tip-panels">${picks.map(panel).join('')}</div>
   </div>`;
 }
+// The conversation and a ready-to-type box under each tip
+function tipConvo(t) {
+  const msgs = (state.chats && state.chats[t.by]) || [];
+  const a = ADVISORS[t.by];
+  const last = [...msgs].reverse().find((m) => m.role === 'user');
+  const waiting = last && (last.status === 'pending' || last.status === 'working');
+  const age = last && last.createdAt && last.createdAt.toMillis ? (Date.now() - last.createdAt.toMillis()) / 1000 : 0;
+  const bubbles = msgs.map((m) => `<div class="cm ${m.role === 'user' ? 'me' : 'ai'}"><div class="cm-b" data-notr>${esc(m.text || '')}</div></div>`).join('');
+  const note = waiting ? `<div class="cm ai"><div class="cm-b typing"><span></span><span></span><span></span></div></div>${age > 120 ? '<div class="chat-note">Still waiting. Is your Mac mini on? It answers when it is.</div>' : ''}`
+    : last && last.status === 'error' ? '<div class="chat-note">Couldn’t answer that one. Try asking again.</div>' : '';
+  return `${bubbles || note ? `<div class="tip-convo" data-convo="${t.by}">${bubbles}${note}</div>` : ''}
+    <form class="tip-askform" data-tipask="${t.by}" data-tipid="${t.id}">
+      <textarea class="tip-input" id="tipInput-${t.by}" rows="1" placeholder="Ask ${a.name}…"></textarea>
+      <button type="button" class="tip-icon" data-tipchat="${t.by}" data-tipid="${t.id}" aria-label="Open bigger chat" title="Open bigger chat"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
+      <button type="submit" class="tip-send" aria-label="Send" ${waiting ? 'disabled' : ''}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </form>`;
+}
+function sendAdvisor(by, text, tip) {
+  const msgs = (state.chats && state.chats[by]) || [];
+  return addDoc(collection(db, 'users', state.user.uid, 'chats', by, 'messages'), {
+    role: 'user', text, status: 'pending', lang: getLang(), createdAt: serverTimestamp(),
+    ...(tip && !msgs.length ? { tip: tip.text } : {})
+  }).catch((err) => toast('Not sent: ' + (err.code || err.message)));
+}
+
 function bindTip() {
+  $$('[data-convo]').forEach((c) => { c.scrollTop = c.scrollHeight; });
+  $$('form[data-tipask]').forEach((f) => {
+    const ta = f.querySelector('textarea');
+    const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
+    grow(); ta.oninput = grow;
+    ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } };
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const text = ta.value.trim(); const by = f.dataset.tipask;
+      const msgs = state.chats[by] || []; const last = [...msgs].reverse().find((m) => m.role === 'user');
+      if (!text || (last && (last.status === 'pending' || last.status === 'working'))) return;
+      ta.value = ''; grow();
+      sendAdvisor(by, text, (state.tips || []).find((x) => x.id === f.dataset.tipid));
+    };
+  });
   const n = $('[data-tipnext]'); if (n) n.onclick = () => { pickTip(); render(); };
   $$('[data-tipchat]').forEach((b) => { b.onclick = () => { const t = (state.tips || []).find((x) => x.id === b.dataset.tipid); openChat(b.dataset.tipchat, t); }; });
   $$('[data-tiprate]').forEach((b) => { b.onclick = () => {
@@ -838,13 +885,13 @@ function renderChat(focus) {
     const text = ta.value.trim();
     if (!text || waiting || chat.sending) return;
     chat.sending = true; chat.draft = ''; ta.value = '';
-    const first = !chat.msgs.length && chat.tip;
-    addDoc(collection(db, 'users', state.user.uid, 'chats', chat.by, 'messages'), {
-      role: 'user', text, status: 'pending', lang: getLang(), createdAt: serverTimestamp(),
-      ...(first ? { tip: chat.tip.text } : {})
-    }).catch((err) => toast('Not sent: ' + (err.code || err.message))).finally(() => { chat.sending = false; });
+    sendAdvisor(chat.by, text, chat.tip).finally(() => { chat.sending = false; });
   };
 }
+setInterval(() => {
+  const w = (by) => { const l = [...((state.chats && state.chats[by]) || [])].reverse().find((m) => m.role === 'user'); return l && (l.status === 'pending' || l.status === 'working'); };
+  if (state.user && (w('claude') || w('gemini')) && document.querySelector('.tip-card')) render();
+}, 30000);
 setInterval(() => { if (chat.by) { const l = [...chat.msgs].reverse().find((m) => m.role === 'user'); if (l && (l.status === 'pending' || l.status === 'working')) renderChat(); } }, 30000);
 
 function categoryBreakdown(list, cols = 2, groupHouse = false, top = 0, opts = {}) {
@@ -2653,6 +2700,17 @@ function currentRoute() {
 }
 
 function render() {
+  // live updates redraw the page: keep what's typed in the tip boxes, and the cursor, while that happens
+  const ae = document.activeElement;
+  const keep = $$('.tip-input').map((t) => [t.id, t.value, ae === t ? [t.selectionStart, t.selectionEnd] : null]);
+  renderPage();
+  keep.forEach(([id, v, sel]) => {
+    const t = document.getElementById(id); if (!t) return;
+    t.value = v; t.dispatchEvent(new Event('input'));
+    if (sel) { t.focus(); try { t.setSelectionRange(sel[0], sel[1]); } catch (e) { /* ignore */ } }
+  });
+}
+function renderPage() {
   if (state.dragging) { state.renderPending = true; return; }
   if (!state.user) return;
   // start on the current pay month (and again whenever the start day changes)
